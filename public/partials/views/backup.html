@@ -2,24 +2,22 @@
 <div id="view-backup" class="backup-compact-view" style="display:none;">
   <div class="backup-page-heading">
     <div>
-      <h3 class="fw-bold m-0 text-dark"><i class="fas fa-database text-success me-2"></i>ສຳຮອງຂໍ້ມູນ</h3>
+      <h3 class="fw-bold m-0 text-dark">ສຳຮອງຂໍ້ມູນ</h3>
       <p class="text-muted mb-0 mt-1">ສຳຮອງທຸກມື້ 23:00 ໂມງ</p>
     </div>
     <div class="backup-heading-actions">
       <button id="btnBackupNow" class="btn btn-success fw-bold" onclick="window.runManualBackup()"><i class="fas fa-play-circle me-1"></i>ສຳຮອງດຽວນີ້</button>
       <button class="btn btn-outline-secondary" onclick="window.showRestoreGuide()"><i class="fas fa-book me-1"></i>ຄູ່ມືກູ້ຄືນ</button>
-      <button class="btn btn-outline-secondary" onclick="window.showBackupLogs()"><i class="fas fa-file-alt me-1"></i>ເບິ່ງ Workflow Log</button>
+      <button class="btn btn-outline-secondary" onclick="window.showBackupLogs()"><i class="fas fa-file-alt me-1"></i>ບັນທຶກການເຮັດວຽກ</button>
     </div>
   </div>
 
-  <div class="backup-overview-grid">
+  <div class="backup-summary">
     <section class="card card-outline card-success mb-0 backup-status-card" aria-label="ສະຖານະ backup ລ່າສຸດ">
-      <div id="latestBackupInfo">
+      <h4>ການສຳຮອງລ່າສຸດ</h4><div id="latestBackupInfo">
         <div class="his-data-loader his-data-loader--compact" role="status" aria-live="polite"><span class="his-data-loader__logo-shell" aria-hidden="true"><img class="his-data-loader__logo" src="/luckxay-logo.jpg" alt=""></span><span class="his-data-loader__copy"><strong>ກຳລັງໂຫລດຂໍ້ມູນ</strong></span></div>
       </div>
     </section>
-
-  </div>
 
 
 
@@ -39,65 +37,68 @@
       <div class="lis-archive-status-line">
         <span id="lisArchiveStatusBadge" class="badge bg-secondary">ກຳລັງກວດສອບ</span>
         <span id="lisArchiveStage">ກຳລັງໂຫຼດສະຖານະ...</span>
-        <span id="lisArchivePercent" class="lis-archive-percent">0%</span>
+        <span id="lisArchivePercent" class="lis-archive-percent">—</span>
       </div>
       <div class="progress lis-archive-progress" role="progressbar" aria-label="ຄວາມຄືບໜ້າການອັບໂຫລດ" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
-        <div id="lisArchiveProgressBar" class="progress-bar progress-bar-striped" style="width:0%"></div>
+        <div id="lisArchiveProgressBar" class="progress-bar" style="width:0%"></div>
       </div>
 
-      <div class="lis-archive-metrics">
-        <div><span>ດຳເນີນແລ້ວ</span><strong id="lisArchiveProcessed">0 / 0 ໄຟລ໌</strong></div>
-        <div><span>ກວດຢືນຢັນແລ້ວ</span><strong id="lisArchiveVerified">0 ໄຟລ໌</strong></div>
-        <div><span>ຂະໜາດ</span><strong id="lisArchiveBytes">0 B / 0 B</strong></div>
+      <details class="backup-details"><summary>ລາຍລະອຽດການຈັດເກັບ</summary><div class="lis-archive-metrics">
+        <div><span>ດຳເນີນແລ້ວ</span><strong id="lisArchiveProcessed">—</strong></div>
+        <div><span>ກວດຢືນຢັນແລ້ວ</span><strong id="lisArchiveVerified">—</strong></div>
+        <div><span>ຂະໜາດ</span><strong id="lisArchiveBytes">—</strong></div>
         <div><span>ເວລາເລີ່ມ</span><strong id="lisArchiveStarted">-</strong></div>
         <div><span>ໃຊ້ເວລາ</span><strong id="lisArchiveElapsed">-</strong></div>
-        <div><span>ຜິດພາດ</span><strong id="lisArchiveFailures">0</strong></div>
+        <div><span>ຜິດພາດ</span><strong id="lisArchiveFailures">—</strong></div>
       </div>
 
       <div class="lis-archive-footer">
         <span><i class="fas fa-calendar-check me-1"></i><span id="lisArchiveSundayHint">ແນະນຳໃຫ້ກົດທຸກວັນອາທິດ</span></span>
         <span id="lisArchiveUpdated">ອັບເດດ: -</span>
       </div>
+      </details>
     </div>
   </section>
+  </div>
 
   <section class="card card-outline card-primary backup-workspace-card mb-0">
+    <nav class="backup-switch" aria-label="ລາຍການສຳຮອງ"><button type="button" data-backup-pane="backupSupabasePanel" aria-controls="backupSupabasePanel" aria-pressed="true" onclick="window.showBackupTab(this.dataset.backupPane)">Supabase Storage</button><button type="button" data-backup-pane="backupGdrivePanel" aria-controls="backupGdrivePanel" aria-pressed="false" onclick="window.showBackupTab(this.dataset.backupPane)">Google Drive</button><button type="button" data-backup-pane="backupHistoryPanel" aria-controls="backupHistoryPanel" aria-pressed="false" onclick="window.showBackupTab(this.dataset.backupPane)">ປະຫວັດການສຳຮອງ</button></nav>
     <div class="backup-destinations-grid">
       <section id="backupSupabasePanel" class="backup-destination-panel" aria-label="Backup ໃນ Supabase Storage">
         <div class="backup-pane-toolbar">
           <div><strong><i class="fas fa-cloud text-primary me-1"></i>Supabase Storage <span class="badge bg-success-subtle text-success">ຫຼັກ</span></strong><small>ZIP database/settings ແລະ application Storage</small></div>
-          <button class="btn btn-sm btn-outline-primary" onclick="window.loadBackupFileList()" title="Refresh Supabase list"><i class="fas fa-sync-alt me-1"></i>ອັບເດດ</button>
+          <label class="backup-period">ໄລຍະເວລາ <select id="backupPeriod" onchange="window.loadBackupFileList()"><option value="7">7 ມື້ຫຼ້າສຸດ</option><option value="all">ທຸກວັນທີ</option></select></label><button class="btn btn-sm btn-outline-primary" onclick="window.loadBackupFileList()" title="Refresh Supabase list"><i class="fas fa-sync-alt me-1"></i>ອັບເດດ</button>
         </div>
         <div class="backup-scroll-region">
           <table class="table table-hover table-sm mb-0 backup-data-table">
-            <thead class="bg-light"><tr><th>ໄຟລ໌</th><th style="width:140px;">ວັນທີ</th><th style="width:80px;">SIZE</th><th class="text-end" style="width:165px;">ການກະທຳ</th></tr></thead>
+            <thead class="bg-light"><tr><th>ໄຟລ໌</th><th style="width:140px;">ວັນທີ</th><th style="width:80px;">ຂະໜາດ</th><th class="text-end" style="width:165px;">ການກະທຳ</th></tr></thead>
             <tbody id="backupFileListBody"><tr class="his-data-loading-row"><td colspan="4" class="his-data-loader-cell"><div class="his-data-loader his-data-loader--compact" role="status" aria-live="polite"><span class="his-data-loader__logo-shell" aria-hidden="true"><img class="his-data-loader__logo" src="/luckxay-logo.jpg" alt=""></span><span class="his-data-loader__copy"><strong>ກຳລັງໂຫລດຂໍ້ມູນ</strong></span></div></td></tr></tbody>
           </table>
         </div>
       </section>
 
-      <section id="backupGdrivePanel" class="backup-destination-panel" aria-label="Backup ໃນ Google Drive">
+      <section hidden id="backupGdrivePanel" class="backup-destination-panel" aria-label="Backup ໃນ Google Drive">
         <div class="backup-pane-toolbar">
           <div><strong><i class="fab fa-google-drive text-primary me-1"></i>Google Drive <span class="badge bg-primary-subtle text-primary">ສຳເນົາແຍກ</span></strong><small>ZIP ແລະ Storage files ແບບ incremental; archive ເກົ່າອາດເປັນ database-only</small></div>
           <button class="btn btn-sm btn-outline-primary" onclick="window.loadGdriveBackupList()" title="Refresh Google Drive list"><i class="fas fa-sync-alt me-1"></i>ອັບເດດ</button>
         </div>
         <div class="backup-scroll-region">
           <table class="table table-hover table-sm mb-0 backup-data-table">
-            <thead class="bg-light"><tr><th>ໄຟລ໌</th><th style="width:140px;">ວັນທີ</th><th style="width:80px;">SIZE</th><th class="text-end" style="width:165px;">ການກະທຳ</th></tr></thead>
+            <thead class="bg-light"><tr><th>ໄຟລ໌</th><th style="width:140px;">ວັນທີ</th><th style="width:80px;">ຂະໜາດ</th><th class="text-end" style="width:165px;">ການກະທຳ</th></tr></thead>
             <tbody id="backupGdriveListBody"><tr><td colspan="4" class="text-center py-4 text-muted small"><i class="fab fa-google-drive me-1"></i>ກຳລັງໂຫຼດ...</td></tr></tbody>
           </table>
         </div>
       </section>
     </div>
 
-    <section id="backupHistoryPanel" class="backup-history-panel" aria-label="ປະຫວັດ backup">
+    <section hidden id="backupHistoryPanel" class="backup-history-panel" aria-label="ປະຫວັດ backup">
       <div class="backup-pane-toolbar">
         <div><strong><i class="fas fa-history text-primary me-1"></i>ປະຫວັດ Backup</strong><small>15 workflow runs ລ່າສຸດ — ເປີດ link ເພື່ອເບິ່ງ logs</small></div>
         <button class="btn btn-sm btn-outline-primary" onclick="window.renderBackupHistory()"><i class="fas fa-sync-alt me-1"></i>ອັບເດດ</button>
       </div>
       <div class="backup-scroll-region backup-history-scroll-region">
         <table id="backupHistoryTable" class="table table-hover table-sm mb-0 backup-data-table">
-          <thead class="bg-light"><tr><th style="width:190px;">ວັນທີ/ເວລາ</th><th style="width:100px;">Run #</th><th style="width:120px;">STATUS</th><th style="width:120px;">TRIGGER</th><th style="width:100px;">DURATION</th><th class="text-end">LOGS</th></tr></thead>
+          <thead class="bg-light"><tr><th style="width:190px;">ວັນທີ/ເວລາ</th><th style="width:100px;">Run #</th><th style="width:120px;">ສະຖານະ</th><th style="width:120px;">ເລີ່ມໂດຍ</th><th style="width:100px;">ໄລຍະເວລາ</th><th class="text-end">LOGS</th></tr></thead>
           <tbody id="backupHistoryBody"><tr><td colspan="6" class="text-center py-4 text-muted"><i class="fas fa-history me-2"></i>ກຳລັງໂຫຼດ...</td></tr></tbody>
         </table>
       </div>

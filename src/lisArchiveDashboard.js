@@ -126,7 +126,7 @@ async function apiFetch(url, options) {
 }
 
 async function refresh() {
-  if (!el('lisArchivePanel')) return;
+  if (!el('lisArchivePanel')?.getClientRects().length || document.hidden) return;
   try {
     render(await apiFetch('/api/backup/lis-archive-status'));
   } catch (error) {

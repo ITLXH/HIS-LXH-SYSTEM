@@ -3254,7 +3254,7 @@ async function loadPartials() {
       return { ...request, ok: false, error: `${request.url}: skipped after connection failure` };
     }
     const sep = request.url.includes('?') ? '&' : '?';
-    const url = `${request.url}${sep}v=${PARTIAL_CACHE_BUST}`;
+    const url = `${request.url}${sep}v=${PARTIAL_CACHE_BUST}${request.name === 'backup' ? '&layout=workspace2' : ''}`;
     let lastError;
 
     for (let attempt = 1; attempt <= 2; attempt += 1) {
@@ -16105,18 +16105,19 @@ window._backupUnavailableRow = function (colspan) {
     '<code>npm run pages:dev</code> — ບໍ່ມີຜົນຕໍ່ການເຮັດວຽກ local.</td></tr>';
 };
 
-window.showBackupTab = function (tabName) {
-  const tabs = {
-    supabase: { button: '#backupTabSupabase', pane: '#backupPaneSupabase', load: () => window.loadBackupFileList() },
-    gdrive: { button: '#backupTabGdrive', pane: '#backupPaneGdrive', load: () => window.loadGdriveBackupList() },
-    history: { button: '#backupTabHistory', pane: '#backupPaneHistory', load: () => window.renderBackupHistory() }
-  };
-  const target = tabs[tabName] || tabs.supabase;
-  $('#backupSourceTabs .nav-link').removeClass('active').attr('aria-selected', 'false');
-  $('#backupSourceTabContent > .backup-tab-pane').removeClass('show active');
-  $(target.button).addClass('active').attr('aria-selected', 'true');
-  $(target.pane).addClass('show active');
-  target.load();
+const backupPaneLoaders = {
+  backupSupabasePanel: () => window.loadBackupFileList(),
+  backupGdrivePanel: () => window.loadGdriveBackupList(),
+  backupHistoryPanel: () => window.renderBackupHistory()
+};
+
+window.showBackupTab = function (id) {
+  for (const button of document.querySelectorAll('#view-backup [data-backup-pane]')) {
+    const selected = button.dataset.backupPane === id;
+    document.getElementById(button.dataset.backupPane).hidden = !selected;
+    button.setAttribute('aria-pressed', String(selected));
+  }
+  backupPaneLoaders[id]?.();
 };
 
 window.initBackupView = function () {
@@ -16126,9 +16127,8 @@ window.initBackupView = function () {
     return;
   }
   window.loadLatestBackupStatus();
-  window.loadBackupFileList();
-  window.loadGdriveBackupList();
-  window.renderBackupHistory();
+  window.showBackupTab('backupSupabasePanel');
+  window.refreshLisArchiveStatus?.();
 };
 
 // ============================================================
@@ -16486,11 +16486,18 @@ window.loadBackupFileList = async function () {
   tbody.innerHTML = window.getHospitalTableLoadingRow(4, 'ກຳລັງໂຫຼດລາຍການ backup...');
   try {
     const files = [];
-    const pending = [''];
+    const recent = document.getElementById('backupPeriod')?.value === '7';
+    const request = Symbol();
+    tbody.backupListRequest = request;
+    const pending = recent ? Array.from({ length: 7 }, (_, offset) => {
+      const day = new Date(Date.now() - offset * 86400000).toISOString().slice(0, 10);
+      return 'HIS Backup/' + day.split('-').reverse().join('/');
+    }) : [''];
     while (pending.length) {
       const query = new URLSearchParams();
       for (const prefix of pending.splice(0, 12)) query.append('prefix', prefix);
       const res = await window._backupApiFetch('/api/backup/list?' + query);
+      if (tbody.backupListRequest !== request) return;
       if (res.unavailable) {
         tbody.innerHTML = window._backupUnavailableRow(4);
         return;
@@ -16506,7 +16513,7 @@ window.loadBackupFileList = async function () {
     files.splice(100);
     if (files.length === 0) {
       tbody.innerHTML = '<tr><td colspan="4" class="text-center py-4 text-muted">' +
-        '<i class="fas fa-inbox me-2"></i>ບໍ່ມີໄຟລ໌ backup ໃນ Supabase Storage</td></tr>';
+        '<i class="fas fa-inbox me-2"></i>' + (recent ? 'ບໍ່ພົບໄຟລ໌ໃນ 7 ມື້ຫຼ້າສຸດ' : 'ບໍ່ພົບໄຟລ໌ໃນ Supabase Storage') + '</td></tr>';
       return;
     }
     var rows = '';

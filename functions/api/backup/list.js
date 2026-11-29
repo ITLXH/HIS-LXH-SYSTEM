@@ -32,7 +32,7 @@ export async function collectBackupZipFiles(listPrefix, prefixes, enqueue) {
   }
 
   if (prefixes) {
-    for (const prefix of prefixes) await collectZips(prefix, 0);
+    await Promise.all(prefixes.map(prefix => collectZips(prefix, 0)));
     return zips;
   }
 

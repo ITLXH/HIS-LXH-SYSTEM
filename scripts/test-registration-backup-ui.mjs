@@ -35,9 +35,10 @@ const backupInitSource = mainSource.slice(
   mainSource.indexOf('// Run manual backup')
 );
 assert.match(backupInitSource, /window\.loadLatestBackupStatus\(\)/);
-assert.match(backupInitSource, /window\.loadBackupFileList\(\)/);
-assert.match(backupInitSource, /window\.loadGdriveBackupList\(\)/);
-assert.match(backupInitSource, /window\.renderBackupHistory\(\)/);
+assert.match(backupInitSource, /showBackupTab\('backupSupabasePanel'\)/);
+assert.doesNotMatch(backupInitSource, /loadGdriveBackupList|renderBackupHistory/);
+assert.match(backupView, /id="backupPeriod"/);
+assert.match(backupView, /hidden id="backupGdrivePanel"/);
 const backupStatusSource = mainSource.slice(
   mainSource.indexOf('window.loadLatestBackupStatus = async function'),
   mainSource.indexOf('// Backup history')
