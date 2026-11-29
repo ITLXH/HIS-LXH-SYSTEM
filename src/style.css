@@ -24644,3 +24644,15 @@ body.opd-test-workspace-active #view-opd_test {
   #view-backup .backup-destination-panel tbody td { display:block; padding:2px 6px 2px 0; border:0; }
   #view-backup .backup-destination-panel tbody td:first-child, #view-backup .backup-destination-panel tbody td:last-child { grid-column:1/-1; text-align:start!important; }
 }
+
+#view-backup { max-width: 1500px; margin-inline: auto; }
+#view-backup .backup-summary { display: block; margin-bottom: 12px; }
+#view-backup .backup-status-card { display: flex; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 4px 16px; padding: 6px 14px; }
+#view-backup .backup-status-card h4 { margin: 0; font-size: 13px; }
+#view-backup #latestBackupInfo > .p-3 { padding: 2px 0 !important; }
+#view-backup #latestBackupInfo h5 { font-size: 13px; }
+#view-backup #latestBackupInfo .fa-2x { font-size: 16px; }
+#view-backup .backup-data-table thead th { background: #f3f6f8 !important; }
+#view-backup .backup-file-name { font-weight: 600; color: #243f51; overflow-wrap: anywhere; }
+#view-backup .backup-restore-action { margin-inline-start: 6px; }
+#view-backup .lis-archive-card { margin-top: 14px; border: 1px solid #d6dfe5; border-radius: 6px; box-shadow: none; }

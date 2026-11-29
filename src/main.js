@@ -3257,7 +3257,7 @@ async function loadPartials() {
       return { ...request, ok: false, error: `${request.url}: skipped after connection failure` };
     }
     const sep = request.url.includes('?') ? '&' : '?';
-    const url = `${request.url}${sep}v=${PARTIAL_CACHE_BUST}${request.name === 'backup' ? '&layout=workspace2' : ''}`;
+    const url = `${request.url}${sep}v=${PARTIAL_CACHE_BUST}${request.name === 'backup' ? '&layout=workspace3' : ''}`;
     let lastError;
 
     for (let attempt = 1; attempt <= 2; attempt += 1) {

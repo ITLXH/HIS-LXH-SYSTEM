@@ -90,6 +90,8 @@ function render(data) {
   el('lisArchivePercent').textContent = `${Math.round(percent)}% ປະມວນແລ້ວ`;
 
   const bar = el('lisArchiveProgressBar');
+  bar.parentElement.hidden = !active;
+  el('lisArchivePercent').hidden = !active;
   bar.style.width = `${percent}%`;
   bar.classList.toggle('is-active', active);
   bar.classList.toggle('bg-danger', status === 'failure');
