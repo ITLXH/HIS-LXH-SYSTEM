@@ -60,7 +60,10 @@ const SUPABASE_REQUEST_TIMEOUT_MS = 20000;
 async function fetchWithNetworkStatus(input, init = {}) {
   const requestUrl = typeof input === 'string' || input instanceof URL ? String(input) : String(input?.url || '');
   const isHealthProbe = requestUrl.startsWith(`${SUPABASE_URL}/auth/v1/health`);
-  if (!isHealthProbe && (!navigator.onLine || ['offline', 'restoring'].includes(window.hisNetworkState))) {
+  // An explicit sign-in must be able to recover from an earlier failed request.
+  const isPasswordLogin = requestUrl.split('?')[0] === `${SUPABASE_URL}/auth/v1/token`
+    && new URL(requestUrl).searchParams.get('grant_type') === 'password';
+  if (!isHealthProbe && (!navigator.onLine || (!isPasswordLogin && ['offline', 'restoring'].includes(window.hisNetworkState)))) {
     window.setHisNetworkStatus?.('offline');
     throw new TypeError('HIS_OFFLINE: waiting for the internet connection to return.');
   }
@@ -3662,7 +3665,7 @@ window.doLogin = async function () {
     if (authError || !authData?.user?.id) {
       window.toggleLoading(false);
       $('body').removeClass('auth-checking');
-      const connectionUnavailable = !navigator.onLine || ['offline', 'restoring'].includes(window.hisNetworkState);
+      const connectionUnavailable = !navigator.onLine || authError?.name === 'AuthRetryableFetchError' || Number(authError?.status) >= 500;
       Swal.fire(
         'ແຈ້ງເຕືອນ',
         connectionUnavailable
