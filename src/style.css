@@ -24656,3 +24656,17 @@ body.opd-test-workspace-active #view-opd_test {
 #view-backup .backup-file-name { font-weight: 600; color: #243f51; overflow-wrap: anywhere; }
 #view-backup .backup-restore-action { margin-inline-start: 6px; }
 #view-backup .lis-archive-card { margin-top: 14px; border: 1px solid #d6dfe5; border-radius: 6px; box-shadow: none; }
+#view-backup .backup-summary { margin: 4px 0; }
+#view-backup .backup-summary .card { border: 0; padding: 0; }
+#view-backup #latestBackupInfo h5 { margin-bottom: 2px !important; }
+#view-backup .backup-switch { align-items: center; flex-wrap: wrap; }
+#view-backup .backup-period { margin-inline-start: auto; }
+#view-backup .backup-row-actions { display: flex; align-items: center; justify-content: end; gap: 8px; flex-wrap: wrap; }
+#view-backup .backup-row-actions button, #view-backup .backup-row-menu summary { border: 0; background: transparent; color: #14557a; padding: 4px 8px; font: inherit; }
+#view-backup .backup-row-menu summary { cursor: pointer; list-style: none; font-size: 20px; }
+#view-backup .backup-row-menu[open] { display: flex; align-items: center; background: #eef4f8; border-radius: 4px; }
+#view-backup .backup-details .lis-archive-start-btn { margin-top: 8px; }
+@media (max-width: 600px) {
+  #view-backup .backup-period { margin: 0 0 6px; }
+  #view-backup .backup-row-actions { justify-content: start; }
+}

@@ -3,6 +3,13 @@
   <div class="backup-page-heading">
     <div>
       <h3 class="fw-bold m-0 text-dark">ສຳຮອງຂໍ້ມູນ</h3>
+      <div class="backup-summary">
+    <section class="card card-outline card-success mb-0 backup-status-card" aria-label="ສະຖານະ backup ລ່າສຸດ">
+      <div id="latestBackupInfo">
+        <div class="his-data-loader his-data-loader--compact" role="status" aria-live="polite"><span class="his-data-loader__logo-shell" aria-hidden="true"><img class="his-data-loader__logo" src="/luckxay-logo.jpg" alt=""></span><span class="his-data-loader__copy"><strong>ກຳລັງໂຫລດຂໍ້ມູນ</strong></span></div>
+      </div>
+    </section>
+  </div>
       <p class="text-muted mb-0 mt-1">ສຳຮອງທຸກມື້ 23:00 ໂມງ</p>
     </div>
     <div class="backup-heading-actions">
@@ -12,21 +19,13 @@
     </div>
   </div>
 
-  <div class="backup-summary">
-    <section class="card card-outline card-success mb-0 backup-status-card" aria-label="ສະຖານະ backup ລ່າສຸດ">
-      <h4>ການສຳຮອງລ່າສຸດ</h4><div id="latestBackupInfo">
-        <div class="his-data-loader his-data-loader--compact" role="status" aria-live="polite"><span class="his-data-loader__logo-shell" aria-hidden="true"><img class="his-data-loader__logo" src="/luckxay-logo.jpg" alt=""></span><span class="his-data-loader__copy"><strong>ກຳລັງໂຫລດຂໍ້ມູນ</strong></span></div>
-      </div>
-    </section>
-  </div>
-
   <section class="card card-outline card-primary backup-workspace-card mb-0">
-    <nav class="backup-switch" aria-label="ລາຍການສຳຮອງ"><button type="button" data-backup-pane="backupSupabasePanel" aria-controls="backupSupabasePanel" aria-pressed="true" onclick="window.showBackupTab(this.dataset.backupPane)">Supabase Storage</button><button type="button" data-backup-pane="backupGdrivePanel" aria-controls="backupGdrivePanel" aria-pressed="false" onclick="window.showBackupTab(this.dataset.backupPane)">Google Drive</button><button type="button" data-backup-pane="backupHistoryPanel" aria-controls="backupHistoryPanel" aria-pressed="false" onclick="window.showBackupTab(this.dataset.backupPane)">ປະຫວັດການສຳຮອງ</button></nav>
+    <nav class="backup-switch" aria-label="ລາຍການສຳຮອງ"><button type="button" data-backup-pane="backupSupabasePanel" aria-controls="backupSupabasePanel" aria-pressed="true" onclick="window.showBackupTab(this.dataset.backupPane)">Supabase Storage</button><button type="button" data-backup-pane="backupGdrivePanel" aria-controls="backupGdrivePanel" aria-pressed="false" onclick="window.showBackupTab(this.dataset.backupPane)">Google Drive</button><button type="button" data-backup-pane="backupHistoryPanel" aria-controls="backupHistoryPanel" aria-pressed="false" onclick="window.showBackupTab(this.dataset.backupPane)">ປະຫວັດການສຳຮອງ</button><label class="backup-period">ໄລຍະເວລາ <select id="backupPeriod" onchange="window.loadBackupFileList()"><option value="7">7 ມື້ຫຼ້າສຸດ</option><option value="all">ທຸກວັນທີ</option></select></label></nav>
     <div class="backup-destinations-grid">
       <section id="backupSupabasePanel" class="backup-destination-panel" aria-label="Backup ໃນ Supabase Storage">
         <div class="backup-pane-toolbar">
           <div><strong><i class="fas fa-cloud text-primary me-1"></i>Supabase Storage</strong><small>ZIP database/settings ແລະ application Storage</small></div>
-          <label class="backup-period">ໄລຍະເວລາ <select id="backupPeriod" onchange="window.loadBackupFileList()"><option value="7">7 ມື້ຫຼ້າສຸດ</option><option value="all">ທຸກວັນທີ</option></select></label><button class="btn btn-sm btn-outline-primary" onclick="window.loadBackupFileList()" title="Refresh Supabase list"><i class="fas fa-sync-alt me-1"></i>ອັບເດດ</button>
+          <button class="btn btn-sm btn-outline-primary" onclick="window.loadBackupFileList()" title="Refresh Supabase list"><i class="fas fa-sync-alt me-1"></i>ອັບເດດ</button>
         </div>
         <div class="backup-scroll-region">
           <table class="table table-hover table-sm mb-0 backup-data-table">
@@ -71,9 +70,7 @@
           <p>LIS/UXI ໄຟລ໌ເກົ່າ 14 ມື້ຂຶ້ນໄປ · ເກັບຕົ້ນສະບັບໃນ Supabase</p>
           <a id="lisArchiveRunLink" class="backup-run-log-link d-none" target="_blank" rel="noopener noreferrer"><i class="fas fa-external-link-alt"></i>ເບິ່ງ log ຂອງ PDF archive</a>
         </div>
-        <button id="btnLisArchiveNow" type="button" class="btn btn-primary lis-archive-start-btn">
-          <i class="fas fa-cloud-upload-alt me-1"></i>ເລີ່ມອັບໂຫລດ
-        </button>
+
       </div>
 
       <div class="lis-archive-status-line">
@@ -85,7 +82,9 @@
         <div id="lisArchiveProgressBar" class="progress-bar" style="width:0%"></div>
       </div>
 
-      <details class="backup-details"><summary>ລາຍລະອຽດການຈັດເກັບ</summary><div class="lis-archive-metrics">
+      <details class="backup-details"><summary>ລາຍລະອຽດການຈັດເກັບ</summary><button id="btnLisArchiveNow" type="button" class="btn btn-primary lis-archive-start-btn">
+          <i class="fas fa-cloud-upload-alt me-1"></i>ເລີ່ມອັບໂຫລດ
+        </button><div class="lis-archive-metrics">
         <div><span>ດຳເນີນແລ້ວ</span><strong id="lisArchiveProcessed">—</strong></div>
         <div><span>ກວດຢືນຢັນແລ້ວ</span><strong id="lisArchiveVerified">—</strong></div>
         <div><span>ຂະໜາດ</span><strong id="lisArchiveBytes">—</strong></div>

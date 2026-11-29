@@ -3257,7 +3257,7 @@ async function loadPartials() {
       return { ...request, ok: false, error: `${request.url}: skipped after connection failure` };
     }
     const sep = request.url.includes('?') ? '&' : '?';
-    const url = `${request.url}${sep}v=${PARTIAL_CACHE_BUST}${request.name === 'backup' ? '&layout=workspace3' : ''}`;
+    const url = `${request.url}${sep}v=${PARTIAL_CACHE_BUST}${request.name === 'backup' ? '&layout=workspace4' : ''}`;
     let lastError;
 
     for (let attempt = 1; attempt <= 2; attempt += 1) {
@@ -16119,6 +16119,7 @@ window.showBackupTab = function (id) {
     const selected = button.dataset.backupPane === id;
     document.getElementById(button.dataset.backupPane).hidden = !selected;
     button.setAttribute('aria-pressed', String(selected));
+    document.querySelector('.backup-period').hidden = id !== 'backupSupabasePanel';
   }
   backupPaneLoaders[id]?.();
 };
@@ -16527,18 +16528,18 @@ window.loadBackupFileList = async function () {
             year: 'numeric', month: '2-digit', day: '2-digit',
             hour: '2-digit', minute: '2-digit'
           }) : '-';
-      var safeName = String(f.name).replace(/'/g, "\\'");
-      rows += '<tr>' +
-        '<td><code class="small">' + f.name + '</code></td>' +
-        '<td class="text-nowrap"><small>' + dateStr + '</small></td>' +
-        '<td><small class="text-muted">' + sizeStr + '</small></td>' +
-        '<td class="text-end">' +
-          '<button class="btn btn-sm btn-outline-primary me-1" onclick="window.downloadBackupFile(\'' + safeName + '\')">' +
-            '<i class="fas fa-download me-1"></i>Download</button>' +
-          '<button class="btn btn-sm btn-warning" onclick="window.confirmRestoreBackup(\'' + safeName + '\')">' +
-            '<i class="fas fa-undo-alt me-1"></i>Restore</button>' +
-        '</td>' +
-      '</tr>';
+      const fullName = escapeHisHtml(String(f.name));
+      const shortName = escapeHisHtml(String(f.name).split('/').pop());
+      rows += `<tr>
+        <td><span class="backup-file-name" title="${fullName}">${shortName}</span></td>
+        <td class="text-nowrap"><small>${dateStr}</small></td>
+        <td><small>${sizeStr}</small></td>
+        <td><div class="backup-row-actions"><button type="button" class="backup-row-action" data-name="${fullName}" onclick="window.downloadBackupFile(this.dataset.name)">ດາວໂຫຼດ</button>
+          <details class="backup-row-menu"><summary aria-label="ຄຳສັ່ງໄຟລ໌">⋯</summary>
+            <button type="button" data-name="${fullName}" onclick="this.closest('details').open=false; window.confirmRestoreBackup(this.dataset.name)">ກູ້ຄືນ</button>
+          </details>
+        </div></td>
+      </tr>`;
     });
     tbody.innerHTML = rows;
   } catch (err) {
@@ -16669,21 +16670,21 @@ window.loadGdriveBackupList = async function () {
             year: 'numeric', month: '2-digit', day: '2-digit',
             hour: '2-digit', minute: '2-digit'
           }) : '-';
-      var safeName = String(f.name).replace(/'/g, "\\'");
-      var safeId = String(f.id).replace(/'/g, "\\'");
-      var openLink = f.web_view_link
-        ? '<a href="' + f.web_view_link + '" target="_blank" class="btn btn-sm btn-outline-secondary me-1" title="Open in Drive"><i class="fas fa-external-link-alt"></i></a>'
+      const openLink = f.web_view_link
+        ? `<a target="_blank" rel="noopener noreferrer" href="${escapeHisHtml(f.web_view_link)}">ເປີດໃນ Drive</a>`
         : '';
-      rows += '<tr>' +
-        '<td><code class="small">' + f.name + '</code></td>' +
-        '<td class="text-nowrap"><small>' + dateStr + '</small></td>' +
-        '<td><small class="text-muted">' + sizeStr + '</small></td>' +
-        '<td class="text-end">' + openLink +
-          '<button class="btn btn-sm btn-warning" onclick="window.confirmRestoreBackup(\'' + safeName +
-            '\', { source: \'gdrive\', gdrive_file_id: \'' + safeId + '\' })">' +
-            '<i class="fas fa-undo-alt"></i></button>' +
-        '</td>' +
-      '</tr>';
+      const fullName = escapeHisHtml(String(f.name));
+      const shortName = escapeHisHtml(String(f.name).split('/').pop());
+      rows += `<tr>
+        <td><span class="backup-file-name" title="${fullName}">${shortName}</span></td>
+        <td class="text-nowrap"><small>${dateStr}</small></td>
+        <td><small>${sizeStr}</small></td>
+        <td><div class="backup-row-actions">${openLink}
+          <details class="backup-row-menu"><summary aria-label="ຄຳສັ່ງໄຟລ໌">⋯</summary>
+            <button type="button" data-name="${fullName}" data-drive-id="${escapeHisHtml(String(f.id))}" onclick="this.closest('details').open=false; window.confirmRestoreBackup(this.dataset.name, {source:'gdrive', gdrive_file_id:this.dataset.driveId})">ກູ້ຄືນ</button>
+          </details>
+        </div></td>
+      </tr>`;
     });
     tbody.innerHTML = rows;
   } catch (err) {
