@@ -6,8 +6,8 @@
 }
 
 .lis-archive-card .card-body {
-  padding: 14px 16px 12px;
-  background: linear-gradient(135deg, #f7fbff 0%, #fff 62%);
+  padding: 10px 12px;
+  background: #fff;
 }
 
 .lis-archive-heading,
@@ -65,7 +65,7 @@
 }
 
 .lis-archive-progress {
-  height: 12px;
+  height: 6px;
   margin-top: 6px;
   border: 1px solid #d7e6f3;
   border-radius: 999px;
@@ -96,8 +96,8 @@
 
 .lis-archive-metrics > div {
   min-width: 0;
-  padding: 7px 9px;
-  border: 1px solid #e2eaf1;
+  padding: 2px 6px;
+  border-inline-start: 1px solid #e2eaf1;
   border-radius: 6px;
   background: rgba(255, 255, 255, .78);
 }

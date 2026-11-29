@@ -16485,21 +16485,28 @@ window.loadBackupFileList = async function () {
   if (!tbody) return;
   tbody.innerHTML = window.getHospitalTableLoadingRow(4, 'ກຳລັງໂຫຼດລາຍການ backup...');
   try {
-    const res = await window._backupApiFetch('/api/backup/list');
-    if (res.unavailable) {
-      tbody.innerHTML = window._backupUnavailableRow(4);
-      return;
+    const files = [];
+    const pending = [''];
+    while (pending.length) {
+      const query = new URLSearchParams();
+      for (const prefix of pending.splice(0, 12)) query.append('prefix', prefix);
+      const res = await window._backupApiFetch('/api/backup/list?' + query);
+      if (res.unavailable) {
+        tbody.innerHTML = window._backupUnavailableRow(4);
+        return;
+      }
+      if (res.data?.status === 'error' || !Array.isArray(res.data?.files)) {
+        tbody.innerHTML = '<tr><td colspan="4" class="text-danger">ໂຫຼດລາຍການ Supabase ບໍ່ສຳເລັດ. ກົດອັບເດດເພື່ອລອງໃໝ່.</td></tr>';
+        return;
+      }
+      files.push(...res.data.files);
+      pending.push(...(res.data.folders || []));
     }
-    const data = res.data || {};
-    if (!data || data.status === 'error') {
-      tbody.innerHTML = '<tr><td colspan="4" class="text-center py-4 text-danger">' +
-        '<i class="fas fa-exclamation-circle me-2"></i>' + (data && data.error ? data.error : 'Unknown error') + '</td></tr>';
-      return;
-    }
-    const files = data.files || [];
+    files.sort((a, b) => String(b.created_at || '').localeCompare(String(a.created_at || '')));
+    files.splice(100);
     if (files.length === 0) {
       tbody.innerHTML = '<tr><td colspan="4" class="text-center py-4 text-muted">' +
-        '<i class="fas fa-inbox me-2"></i>ບໍ່ມີໄຟລ໌ backup ໃນ bucket <code>' + (data.bucket || '?') + '</code></td></tr>';
+        '<i class="fas fa-inbox me-2"></i>ບໍ່ມີໄຟລ໌ backup ໃນ Supabase Storage</td></tr>';
       return;
     }
     var rows = '';
@@ -16634,14 +16641,11 @@ window.loadGdriveBackupList = async function () {
         '</td></tr>';
       return;
     }
-    if (data && data.status === 'error') {
-      const driveError = escapeHisHtml(data.error || 'Unknown error');
-      tbody.innerHTML = '<tr><td colspan="4" class="text-center py-4 text-warning small">' +
-        '<i class="fas fa-exclamation-triangle me-2"></i>' + driveError +
-        '<div class="text-muted mt-1">Supabase backup ຍັງຮັນອັດຕະໂນມັດຕາມປົກກະຕິ</div></td></tr>';
+    if (data.status === 'error' || !Array.isArray(data.files)) {
+      tbody.innerHTML = '<tr><td colspan="4" class="text-warning small">ໂຫຼດລາຍການ Google Drive ບໍ່ສຳເລັດ. ກົດອັບເດດເພື່ອລອງໃໝ່.</td></tr>';
       return;
     }
-    const files = (data && data.files) || [];
+    const files = data.files;
     if (files.length === 0) {
       tbody.innerHTML = '<tr><td colspan="4" class="text-center py-4 text-muted small">' +
         '<i class="fas fa-inbox me-1"></i>ບໍ່ມີ backup ໃນ Google Drive folder</td></tr>';

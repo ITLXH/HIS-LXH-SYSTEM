@@ -97,7 +97,7 @@
 
 .backup-overview-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1.35fr) minmax(280px, .65fr);
+  grid-template-columns: 1fr;
   gap: 10px;
   margin-bottom: 9px;
 }
@@ -228,7 +228,7 @@
 }
 
 .backup-scroll-region {
-  height: clamp(150px, 22vh, 250px);
+  max-height: clamp(150px, 22vh, 250px);
   overflow: auto;
   scrollbar-gutter: stable;
 }
@@ -295,8 +295,8 @@
   }
 
   .backup-destinations-grid { grid-template-columns: 1fr; }
-  .backup-scroll-region { height: 220px; }
-  .backup-history-scroll-region { height: 180px; }
+  .backup-scroll-region { max-height: 220px; }
+  .backup-history-scroll-region { max-height: 180px; }
   .backup-history-panel { margin: 0 8px 8px; }
 }
 

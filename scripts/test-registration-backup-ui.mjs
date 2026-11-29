@@ -26,7 +26,7 @@ assert.equal((backupView.match(/class="backup-scroll-region/g) || []).length, 3)
 assert.match(backupView, /id="backupFileListBody"/);
 assert.match(backupView, /id="backupGdriveListBody"/);
 assert.match(backupView, /id="backupHistoryBody"/);
-assert.match(backupView, /Google Drive ເກັບ database\/settings \+ Storage ແບບ incremental/);
+assert.match(backupView, /23:00/);
 assert.match(backupView, /LIS\/UXI ໄຟລ໌ເກົ່າ 14 ມື້ຂຶ້ນໄປ/);
 assert.doesNotMatch(backupView, /backupSourceTabs|backupPaneSupabase|backupPaneGdrive|backupPaneHistory/);
 

@@ -54,6 +54,7 @@ export async function onRequestGet(ctx) {
     '&includeItemsFromAllDrives=true';
 
   const failures = [...parseErrors];
+  let emptyListing;
   for (const candidate of candidates) {
     try {
       const token = await getDriveAccessToken(candidate.credentials);
@@ -63,7 +64,8 @@ export async function onRequestGet(ctx) {
         throw new Error(`Drive list HTTP ${resp.status}: ${text.slice(0, 200)}`);
       }
       const data = await resp.json();
-      const files = (data.files || []).map((f) => ({
+      if (!Array.isArray(data.files)) throw new Error("Invalid Drive listing");
+      const files = data.files.map((f) => ({
         id: f.id,
         name: f.name,
         size: f.size ? parseInt(f.size, 10) : null,
@@ -71,17 +73,31 @@ export async function onRequestGet(ctx) {
         web_view_link: f.webViewLink || null,
       }));
 
-      return json({
+      const listing = {
         folder_id: folderId,
         count: files.length,
         files,
         credential_source: candidate.label,
-      });
+      };
+      if (files.length) return json(listing);
+      // A Drive search can return 200 with zero matches for an inaccessible parent.
+      const folderResponse = await fetch(
+        'https://www.googleapis.com/drive/v3/files/' + encodeURIComponent(folderId) +
+          '?fields=mimeType,trashed&supportsAllDrives=true',
+        { headers: { Authorization: `Bearer ${token}` } },
+      );
+      if (!folderResponse.ok) throw new Error(`Drive folder HTTP ${folderResponse.status}`);
+      const folder = await folderResponse.json();
+      if (folder.trashed || folder.mimeType !== 'application/vnd.google-apps.folder') {
+        throw new Error('Configured Drive folder is unavailable');
+      }
+      emptyListing = listing;
     } catch (err) {
       failures.push(`${candidate.label}: ${err.message}`);
     }
   }
 
+  if (emptyListing) return json(emptyListing);
   return json({
     status: 'error',
     error: `Google Drive is unavailable (${failures.join('; ')})`,

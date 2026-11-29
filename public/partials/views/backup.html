@@ -3,11 +3,11 @@
   <div class="backup-page-heading">
     <div>
       <h3 class="fw-bold m-0 text-dark"><i class="fas fa-database text-success me-2"></i>ສຳຮອງຂໍ້ມູນ</h3>
-      <p class="text-muted mb-0 mt-1">Supabase ເປັນ backup ຫຼັກ; Google Drive ເກັບ database/settings + Storage ແບບ incremental</p>
+      <p class="text-muted mb-0 mt-1">ສຳຮອງທຸກມື້ 23:00 ໂມງ</p>
     </div>
     <div class="backup-heading-actions">
-      <button id="btnBackupNow" class="btn btn-success fw-bold" onclick="window.runManualBackup()"><i class="fas fa-play-circle me-1"></i>Backup Now</button>
-      <button class="btn btn-outline-secondary" onclick="window.showRestoreGuide()"><i class="fas fa-book me-1"></i>Restore Guide</button>
+      <button id="btnBackupNow" class="btn btn-success fw-bold" onclick="window.runManualBackup()"><i class="fas fa-play-circle me-1"></i>ສຳຮອງດຽວນີ້</button>
+      <button class="btn btn-outline-secondary" onclick="window.showRestoreGuide()"><i class="fas fa-book me-1"></i>ຄູ່ມືກູ້ຄືນ</button>
       <button class="btn btn-outline-secondary" onclick="window.showBackupLogs()"><i class="fas fa-file-alt me-1"></i>ເບິ່ງ Workflow Log</button>
     </div>
   </div>
@@ -18,22 +18,17 @@
         <div class="his-data-loader his-data-loader--compact" role="status" aria-live="polite"><span class="his-data-loader__logo-shell" aria-hidden="true"><img class="his-data-loader__logo" src="/luckxay-logo.jpg" alt=""></span><span class="his-data-loader__copy"><strong>ກຳລັງໂຫລດຂໍ້ມູນ</strong></span></div>
       </div>
     </section>
-    <div class="alert alert-info backup-schedule-note mb-0">
-      <i class="fas fa-clock"></i><div><strong>Backup ອັດຕະໂນມັດ 23:00</strong><span>ສຳຮອງໄປ Supabase ກ່ອນ ແລ້ວ copy ໄປ Drive; LIS/UXI ໄຟລ໌ເກົ່າ 14 ມື້ຂຶ້ນໄປຈັດແຟ້ມຕໍ່ຈາກ main backup ຈົບ</span></div>
-    </div>
+
   </div>
 
-  <div class="alert alert-warning backup-restore-warning">
-    <i class="fas fa-exclamation-triangle me-2"></i><span><strong>ເຕືອນ:</strong> Restore ຈະຂຽນທັບຂໍ້ມູນ HIS ໂດຍ match Primary Key. ຄວນສ້າງ backup ໃໝ່ກ່ອນ.</span>
-  </div>
+
 
   <section id="lisArchivePanel" class="card lis-archive-card" aria-label="ສຳເນົາ LIS/UXI ໄຟລ໌ຜົນກວດໄປ Google Drive">
     <div class="card-body">
       <div class="lis-archive-heading">
         <div>
-          <span class="lis-archive-kicker"><i class="fas fa-shield-alt me-1"></i>SAFE LIS / UXI RESULT ARCHIVE</span>
           <h4>ສຳເນົາ LIS / UXI ໄປ Google Drive</h4>
-          <p>ກວດແລ້ວ copy ໄຟລ໌ LIS/UXI ທີ່ເກົ່າ 14 ມື້ຂຶ້ນໄປ; ເກັບຕົ້ນສະບັບໃນ Supabase.</p>
+          <p>LIS/UXI ໄຟລ໌ເກົ່າ 14 ມື້ຂຶ້ນໄປ · ເກັບຕົ້ນສະບັບໃນ Supabase</p>
           <a id="lisArchiveRunLink" class="backup-run-log-link d-none" target="_blank" rel="noopener noreferrer"><i class="fas fa-external-link-alt"></i>ເບິ່ງ log ຂອງ PDF archive</a>
         </div>
         <button id="btnLisArchiveNow" type="button" class="btn btn-primary lis-archive-start-btn">

@@ -187,10 +187,17 @@ jobs:
           fi
           if [[ "${{ steps.gdrive.outcome }}" == "failure" ]]; then
             echo "| Destination 2 (Google Drive) | ⚠️ Optional copy failed; primary Supabase backup remains valid |" >> "$GITHUB_STEP_SUMMARY"
-          elif [ -n "${{ steps.outputs.outputs.drive_url }}" ]; then
+          elif [[ "${{ steps.gdrive.outcome }}" == "skipped" ]]; then
+            echo "| Destination 2 (Google Drive) | Skipped before upload |" >> "$GITHUB_STEP_SUMMARY"
+          elif [[ "${{ steps.gdrive.outputs.drive_scope }}" == "database_only" ]]; then
+            echo "| Destination 2 (Google Drive) | Database only; application files not included |" >> "$GITHUB_STEP_SUMMARY"
+          elif [[ "${{ steps.gdrive.outputs.drive_scope == 'complete_incremental' && steps.gdrive.outputs.drive_url != '' }}" == "true" ]]; then
             echo "| Destination 2 (Google Drive) | [Open complete backup ↗](${{ steps.outputs.outputs.drive_url }}) — ${{ steps.outputs.outputs.drive_sidecars || '0' }} Storage objects indexed; ${{ steps.outputs.outputs.drive_uploaded_sidecars || '0' }} new blobs / ${{ steps.outputs.outputs.drive_uploaded_bytes || '0' }} bytes uploaded |" >> "$GITHUB_STEP_SUMMARY"
           else
-            echo "| Destination 2 (Google Drive) | ⏭️ Skipped (no credentials) |" >> "$GITHUB_STEP_SUMMARY"
+            echo "| Destination 2 (Google Drive) | No complete upload confirmed |" >> "$GITHUB_STEP_SUMMARY"
+          fi
+          if [[ "${{ steps.gdrive.outcome == 'success' && steps.gdrive.outputs.drive_scope == 'complete_incremental' && steps.gdrive.outputs.drive_url != '' }}" != "true" ]]; then
+            echo "::warning::Independent Google Drive backup incomplete or unconfirmed. See the destination results."
           fi
           echo "" >> "$GITHUB_STEP_SUMMARY"
           echo "*No backup files committed to this repository.*" >> "$GITHUB_STEP_SUMMARY"

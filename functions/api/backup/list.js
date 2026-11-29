@@ -4,7 +4,7 @@ import { requireHisAdmin } from '../../_utils/his-auth.js';
 // Lists backup ZIP files in the Supabase Storage bucket so the UI can show
 // real artifact history and offer a restore picker.
 
-export async function collectBackupZipFiles(listPrefix) {
+export async function collectBackupZipFiles(listPrefix, prefixes, enqueue) {
   const zips = [];
 
   async function collectZips(prefix, depth) {
@@ -15,7 +15,11 @@ export async function collectBackupZipFiles(listPrefix) {
       const full = prefix ? `${prefix}/${it.name}` : it.name;
       const isFolder = it.id === null || it.id === undefined;
       if (isFolder) {
-        await collectZips(full, depth + 1);
+        if (enqueue) {
+          if (validArchivePrefix(full)) enqueue(full);
+        } else {
+          await collectZips(full, depth + 1);
+        }
       } else if (it.name.toLowerCase().endsWith('.zip')) {
         zips.push({
           name: full,
@@ -25,6 +29,11 @@ export async function collectBackupZipFiles(listPrefix) {
         });
       }
     }
+  }
+
+  if (prefixes) {
+    for (const prefix of prefixes) await collectZips(prefix, 0);
+    return zips;
   }
 
   const rootItems = await listPrefix('');
@@ -42,6 +51,10 @@ export async function collectBackupZipFiles(listPrefix) {
   await collectZips('backups', 0);
   await collectZips('HIS Backup', 0);
   return zips;
+}
+
+function validArchivePrefix(prefix) {
+  return /^(?:backups(?:\/\d{4}(?:\/\d{2})?)?|HIS Backup(?:\/\d{2}(?:\/\d{2}(?:\/\d{4})?)?)?)$/.test(prefix);
 }
 
 export async function onRequestGet(ctx) {
@@ -98,11 +111,16 @@ export async function onRequestGet(ctx) {
   // blobs/sha256. Walking from the bucket root used to traverse those blobs and
   // exceed the Cloudflare Worker subrequest limit.
   try {
-    const zips = await collectBackupZipFiles(listPrefix);
+    const prefixes = new URL(ctx.request.url).searchParams.getAll('prefix');
+    if (prefixes.length > 12 || prefixes.some(prefix => prefix !== '' && !validArchivePrefix(prefix))) {
+      return Response.json({ status: 'error', error: 'Invalid archive prefix' }, { status: 400 });
+    }
+    const folders = [];
+    const zips = await collectBackupZipFiles(listPrefix, prefixes.length ? prefixes : null, prefixes.length ? prefix => folders.push(prefix) : null);
     zips.sort((a, b) => String(b.created_at || '').localeCompare(String(a.created_at || '')));
 
     return new Response(
-      JSON.stringify({ bucket, count: zips.length, files: zips.slice(0, 100) }),
+      JSON.stringify({ bucket, count: zips.length, folders, files: prefixes.length ? zips : zips.slice(0, 100) }),
       { status: 200, headers: { 'Content-Type': 'application/json' } },
     );
   } catch (err) {

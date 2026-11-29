@@ -83,8 +83,11 @@ function render(data) {
   const badge = el('lisArchiveStatusBadge');
   badge.className = `badge ${status === 'success' ? 'bg-success' : status === 'failure' ? 'bg-danger' : active ? 'bg-warning text-dark' : 'bg-secondary'}`;
   badge.textContent = status === 'success' ? 'ສຳເລັດ' : status === 'failure' ? 'ຜິດພາດ' : active ? 'ກຳລັງເຮັດ' : 'ພ້ອມ';
-  el('lisArchiveStage').textContent = stageLabel(progress.stage, status);
-  el('lisArchivePercent').textContent = `${Math.round(percent)}%`;
+  el('lisArchiveStage').textContent = failures > 0
+    ? `ຢືນຢັນແລ້ວ ${Number(progress.verified_copy_count || 0).toLocaleString()} / ${eligible.toLocaleString()} · ຜິດພາດ ${failures.toLocaleString()}`
+    : stageLabel(progress.stage, status);
+  el('lisArchiveStage').classList.toggle('text-danger', failures > 0);
+  el('lisArchivePercent').textContent = `${Math.round(percent)}% ປະມວນແລ້ວ`;
 
   const bar = el('lisArchiveProgressBar');
   bar.style.width = `${percent}%`;
