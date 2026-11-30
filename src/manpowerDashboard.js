@@ -283,7 +283,7 @@ export function installManpowerDashboard({ escapeHtml = value => String(value ??
       const status = statusMeta(assignment);
       const note = clean(assignment.note);
       return `<article class="manpower-person">
-        <div class="manpower-person-photo">${photo(staff, meta)}</div>
+        <div class="manpower-person-photo">${photo(staff, meta)}<span class="manpower-uniform-badge" aria-hidden="true"></span></div>
         <div class="manpower-person-info"><strong title="${escapeHtml(staff.fullName)}">${escapeHtml(staff.fullName)}</strong><small>${escapeHtml(staff.specialty || meta.subtitle)}</small><span class="manpower-person-role">${escapeHtml(meta.label)}</span>${note ? `<span class="manpower-note" title="${escapeHtml(note)}"><i class="fas fa-sticky-note"></i>${escapeHtml(note)}</span>` : ''}</div>
         <div class="manpower-person-footer"><span class="manpower-status manpower-status--${assignment.status}"><i class="fas ${status.icon}"></i>${status.label}</span>${manageAllowed ? `<button type="button" class="manpower-manage" onclick="window.openManpowerManagement('${escapeHtml(assignment.id)}')"><i class="fas fa-sliders-h"></i> ຈັດການ</button>` : ''}</div>
         ${manageAllowed ? `<button type="button" class="manpower-remove" onclick="window.removeManpowerAssignment('${escapeHtml(assignment.id)}')" aria-label="ນຳ ${escapeHtml(staff.fullName)} ອອກຈາກລາຍຊື່ປະຈຳການ"><i class="fas fa-times"></i></button>` : ''}
@@ -312,22 +312,18 @@ export function installManpowerDashboard({ escapeHtml = value => String(value ??
     return `<section class="manpower-overview"><div class="manpower-overview-heading"><label><i class="fas fa-clipboard-list"></i> ສະພາບລວມ:</label></div><div class="manpower-overview-print">${escapeHtml(clean(overview) || '—')}</div></section>`;
   }
 
-  function renderAllShiftsPrint(staffRecords = state.staff) {
-    const container = document.getElementById('manpowerAllShiftsPrint');
-    if (!container) return;
-    const [year, month, day] = state.date.split('-');
-    container.innerHTML = Object.entries(SHIFTS).map(([shift, shiftMeta]) => {
-      const assignments = visibleAssignmentsForShift(shift, staffRecords);
-      const summary = calculateManpowerSummary(assignments);
-      return `<section class="manpower-print-sheet${assignments.length > 24 ? ' manpower-print-dense' : ''}" data-print-shift="${shift}">
-        <header class="manpower-header"><div><span class="manpower-eyebrow"><i class="fas fa-calendar-check"></i> DAILY MANPOWER</span><h3>ຕາຕະລາງການປະຈຳການ</h3><p>ຈັດພະນັກງານເຂົ້າປະຈຳການຕາມວັນທີ, ຮອບເວລາ ແລະພະແນກ</p></div></header>
-        <div class="manpower-print-context"><strong>ວັນທີ ${escapeHtml(`${day}/${month}/${year}`)}</strong><span>${shiftMeta.label} ${shiftMeta.time}</span></div>
-        <section class="manpower-summary">${summaryMarkup(summary)}</section>
-        <nav class="manpower-shifts" aria-label="${escapeHtml(shiftMeta.label)}"><button type="button" class="active"><i class="fas ${shift === 'morning' ? 'fa-sun' : shift === 'evening' ? 'fa-cloud-sun' : 'fa-moon'}"></i><span>${shiftMeta.label}</span><small>${shiftMeta.time}</small></button></nav>
-        <main class="manpower-departments">${departmentMarkup(assignments, false, staffRecords)}</main>
-        ${overviewPrintMarkup(state.overviews[shift])}
-      </section>`;
-    }).join('');
+  function shiftPrintMarkup(shift, date, staffRecords = state.staff) {
+    const shiftMeta = SHIFTS[shift];
+    const assignments = visibleAssignmentsForShift(shift, staffRecords);
+    const summary = calculateManpowerSummary(assignments);
+    return `<section class="manpower-print-sheet${assignments.length > 24 ? ' manpower-print-dense' : ''}" data-print-shift="${shift}">
+      <header class="manpower-header"><div><span class="manpower-eyebrow"><i class="fas fa-calendar-check"></i> DAILY MANPOWER</span><h3>ຕາຕະລາງການປະຈຳການ</h3><p>ຈັດພະນັກງານເຂົ້າປະຈຳການຕາມວັນທີ, ຮອບເວລາ ແລະພະແນກ</p></div></header>
+      <div class="manpower-print-context"><strong>ວັນທີ ${escapeHtml(date)}</strong><span>${shiftMeta.label} ${shiftMeta.time}</span></div>
+      <section class="manpower-summary">${summaryMarkup(summary)}</section>
+      <nav class="manpower-shifts" aria-label="${escapeHtml(shiftMeta.label)}"><button type="button" class="active"><i class="fas ${shift === 'morning' ? 'fa-sun' : shift === 'evening' ? 'fa-cloud-sun' : 'fa-moon'}"></i><span>${shiftMeta.label}</span><small>${shiftMeta.time}</small></button></nav>
+      <main class="manpower-departments">${departmentMarkup(assignments, false, staffRecords)}</main>
+      ${overviewPrintMarkup(state.overviews[shift])}
+    </section>`;
   }
 
   window.initManpowerDashboard = async function () {
@@ -597,140 +593,58 @@ export function installManpowerDashboard({ escapeHtml = value => String(value ??
     }).join('');
   };
 
-  function printManpower({ allShifts = false } = {}) {
-    const view = document.getElementById('view-manpower');
-    if (!view) return;
-    const printWindow = window.open('', '_blank', 'popup,width=1280,height=900');
-    if (!printWindow) {
-      document.getElementById('manpowerAllShiftsPrint')?.replaceChildren();
-      void notify('ບໍ່ສາມາດເປີດໜ້າພິມ', 'ກະລຸນາອະນຸຍາດ Pop-up ສຳລັບເວັບນີ້ ແລ້ວກົດພິມອີກຄັ້ງ', 'warning');
-      return;
-    }
+  async function printManpower(allShifts = false) {
+    if (!state.initialized) return notify('ກຳລັງໂຫຼດຕາຕະລາງ', 'ກະລຸນາລໍຖ້າລາຍຊື່', 'info');
+    const date = state.date.split('-').reverse().join('/');
+    const shifts = allShifts ? Object.keys(SHIFTS) : [state.shift];
+    const label = allShifts ? 'ທຸກກະ' : SHIFTS[state.shift].label;
+    const sheet = document.createElement('section');
+    sheet.className = 'manpower-view manpower-pdf-capture';
 
-    printWindow.document.open();
-    printWindow.document.write('<!doctype html><html lang="lo"><head><meta charset="utf-8"><title>Manpower Print</title></head><body>ກຳລັງກະກຽມໜ້າພິມ ແລະໂຫຼດຮູບ...</body></html>');
-    printWindow.document.close();
-
-    const buildPrintDocument = async () => {
-      let printStaff = state.staff;
-      if (allShifts && !isLocalMode() && staffBackend?.load) {
-        try {
-          const freshRecords = await Promise.race([
-            staffBackend.load(),
-            new Promise((_, reject) => setTimeout(() => reject(new Error('Timed out refreshing staff photos')), 10000))
-          ]);
-          if (Array.isArray(freshRecords)) {
-            printStaff = freshRecords.filter(item => item?.id && item?.fullName && item?.status !== 'inactive');
+    document.body.append(sheet);
+    try {
+      const pdf = new window.jspdf.jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
+      const margin = 4;
+      const printableWidth = pdf.internal.pageSize.getWidth() - 2 * margin;
+      const printableHeight = pdf.internal.pageSize.getHeight() - 2 * margin;
+      sheet.style.minHeight = `${1100 * printableHeight / printableWidth}px`;
+      const pages = shifts.map(shift => shiftPrintMarkup(shift, date));
+      for (const [index, markup] of pages.entries()) {
+        sheet.style.width = '';
+        sheet.innerHTML = markup;
+        await document.fonts.ready;
+        await Promise.all([...sheet.querySelectorAll('img')].map(async image => {
+          image.loading = 'eager';
+          const source = image.src;
+          image.crossOrigin = 'anonymous';
+          image.src = source;
+          try {
+            await image.decode();
+          } catch {
+            const fallback = image.dataset.manpowerFallback;
+            if (!fallback) return;
+            image.src = fallback;
+            await image.decode().catch(() => {});
           }
-        } catch (error) {
-          console.warn('Unable to refresh staff photos for printing:', error);
-        }
+        }));
+        // Fit the layout to the paper aspect ratio before rasterizing it.
+        const widthForHeight = Math.ceil((sheet.scrollHeight + 1) * printableWidth / printableHeight);
+        if (widthForHeight > sheet.offsetWidth) sheet.style.width = widthForHeight + 'px';
+        const canvas = await window.html2canvas(sheet, { scale: 2, useCORS: true, backgroundColor: '#ffffff', logging: false });
+        const scale = Math.min(printableWidth / canvas.width, printableHeight / canvas.height);
+        if (index) pdf.addPage('a4', 'landscape');
+        pdf.addImage(canvas, 'PNG', (pdf.internal.pageSize.getWidth() - canvas.width * scale) / 2, margin, canvas.width * scale, canvas.height * scale);
       }
-
-      if (printWindow.closed) {
-        document.getElementById('manpowerAllShiftsPrint')?.replaceChildren();
-        window.finishPrinterPrint?.();
-        return;
-      }
-
-      if (allShifts) renderAllShiftsPrint(printStaff);
-      const printView = view.cloneNode(true);
-      const isDense = !allShifts
-        && view.querySelectorAll('#manpowerDepartmentList .manpower-person').length > 24;
-      printView.classList.toggle('manpower-print-all', allShifts);
-      printView.classList.toggle('manpower-print-dense', isDense);
-      printView.classList.add('print-active');
-
-      const profilePrepared = window.preparePrinterPrint?.('view-manpower', 'manpower') === true;
-      const printerStyle = profilePrepared
-        ? document.getElementById('hisPrinterRuntimeStyle')?.outerHTML || ''
-        : '';
-      const styleLinks = Array.from(document.querySelectorAll('link[rel~="stylesheet"]'))
-        .map(link => `<link rel="stylesheet" href="${escapeHtml(link.href)}">`)
-        .join('');
-      const inlineStyles = Array.from(document.querySelectorAll('style'))
-        .filter(style => style.id !== 'hisPrinterRuntimeStyle')
-        .map(style => style.outerHTML)
-        .join('');
-
-      printWindow.document.open();
-      printWindow.document.write(`<!doctype html>
-      <html lang="lo"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-      <base href="${escapeHtml(document.baseURI)}"><title>Manpower Print</title>${styleLinks}${inlineStyles}${printerStyle}
-      <style id="manpower-print-page-rule">
-        @media print {
-          @page { size: 297mm 210mm; margin: 4mm; }
-          html, body { width: 289mm !important; min-width: 0 !important; max-width: 289mm !important; margin: 0 !important; padding: 0 !important; overflow: visible !important; }
-          html body > #view-manpower.print-active { display: block !important; page: auto !important; position: absolute !important; inset: 0 auto auto 0 !important; left: 0 !important; top: 0 !important; width: 289mm !important; min-width: 0 !important; max-width: 289mm !important; min-height: 0 !important; margin: 0 !important; padding: 0 !important; zoom: 1 !important; }
-        }
-        @media screen {
-          body { margin: 0; padding: 12px; background: #e9eef3; }
-          body > #view-manpower { display: block !important; width: 289mm; max-width: 100%; margin: 0 auto; background: #fff; }
-        }
-      </style></head><body>${printView.outerHTML}
-      <script>
-        (() => {
-          let printStarted = false;
-          const waitForImage = image => new Promise(resolve => {
-            image.loading = 'eager';
-            if (image.complete) return resolve();
-            const done = () => resolve();
-            image.addEventListener('load', done, { once: true });
-            image.addEventListener('error', done, { once: true });
-            setTimeout(done, 10000);
-          });
-          const prepareImages = async () => {
-            const images = Array.from(document.querySelectorAll('#view-manpower img'));
-            await Promise.all(images.map(async image => {
-              await waitForImage(image);
-              if (image.naturalWidth > 0) {
-                try { await image.decode(); } catch {}
-                return;
-              }
-              const fallback = image.dataset.manpowerFallback;
-              if (!fallback || image.getAttribute('src') === fallback) return;
-              image.src = fallback;
-              await waitForImage(image);
-              if (image.naturalWidth > 0) {
-                try { await image.decode(); } catch {}
-              }
-            }));
-          };
-          const printAfterReady = async () => {
-            if (printStarted) return;
-            printStarted = true;
-            await prepareImages();
-            await Promise.race([
-              Promise.resolve(document.fonts?.ready).catch(() => {}),
-              new Promise(resolve => setTimeout(resolve, 4000))
-            ]);
-            requestAnimationFrame(() => requestAnimationFrame(() => {
-              window.focus();
-              const closeAfterPrint = () => setTimeout(() => window.close(), 250);
-              window.addEventListener('afterprint', closeAfterPrint, { once: true });
-              window.print();
-              setTimeout(closeAfterPrint, 1200);
-            }));
-          };
-          window.addEventListener('load', printAfterReady, { once: true });
-          setTimeout(() => { if (document.readyState === 'complete') void printAfterReady(); }, 5000);
-        })();
-      <\/script></body></html>`);
-      printWindow.document.close();
-      document.getElementById('manpowerAllShiftsPrint')?.replaceChildren();
-      window.finishPrinterPrint?.();
-    };
-
-    void buildPrintDocument();
+      pdf.save(`ກະເຂົ້າວຽກປະຈຳວັນ_${label}_${date.replaceAll('/', '-')}.pdf`);
+    } catch (error) {
+      await notify('ບັນທຶກ PDF ບໍ່ສຳເລັດ', error.message, 'error');
+    } finally {
+      sheet.remove();
+    }
   }
 
-  window.printManpowerDashboard = function () {
-    printManpower();
-  };
-
-  window.printAllManpowerShifts = function () {
-    printManpower({ allShifts: true });
-  };
+  window.printManpowerDashboard = () => printManpower();
+  window.printAllManpowerShifts = () => printManpower(true);
 
   const enableStaffSearch = select => {
     if (!select || !window.jQuery || !window.jQuery.fn?.select2) return;

@@ -1,7 +1,7 @@
 .manpower-view {
-  --mp-blue: #176fb3;
-  --mp-navy: #064c84;
-  --mp-red: #d9233f;
+  --mp-blue: #0069a5;
+  --mp-navy: #064975;
+  --mp-red: #e51f2d;
   position: relative;
   min-height: calc(100vh - 52px);
   padding: 7px 20px 24px;
@@ -31,7 +31,7 @@
 .manpower-datebar .btn { min-height: 32px; padding-top: 4px; padding-bottom: 4px; font-size: 10px; }
 
 .manpower-summary { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-bottom: 6px; }
-.manpower-summary article { min-height: 52px; gap: 8px; padding: 6px 11px; border: 1px solid #dbe7ef; border-top: 2px solid var(--mp-blue); border-radius: 8px; background: rgba(255,255,255,.94); box-shadow: 0 3px 10px rgba(18, 73, 112, .04); }
+.manpower-summary article { min-height: 52px; gap: 8px; padding: 6px 11px; border: 1px solid #dbe7ef; border-radius: 8px; background: rgba(255,255,255,.94); box-shadow: 0 3px 10px rgba(18, 73, 112, .04); }
 .manpower-summary article > span { display: inline-flex; width: 33px; height: 33px; align-items: center; justify-content: center; border-radius: 8px; }
 .manpower-summary article small { color: #6d8192; font-size: 10px; font-weight: 700; }
 .manpower-summary article strong { margin-left: auto; font-size: 20px; }
@@ -45,7 +45,7 @@
 .manpower-shifts button i { grid-row: 1 / 3; align-self: center; font-size: 16px; }
 .manpower-shifts button span { font-size: 11px; font-weight: 800; text-align: left; }
 .manpower-shifts button small { color: #8294a4; font-size: 9px; text-align: left; }
-.manpower-shifts button.active { border-color: var(--mp-navy); border-bottom-color: var(--mp-red); background: linear-gradient(135deg, var(--mp-navy), #167fc6); color: #fff; box-shadow: 0 5px 14px rgba(23, 111, 179, .18); }
+.manpower-shifts button.active { border-color: var(--mp-navy); border-bottom-color: var(--mp-red); background: var(--mp-blue); color: #fff; box-shadow: 0 5px 14px rgba(23, 111, 179, .18); }
 .manpower-shifts button.active small { color: #dcefff; }
 
 .manpower-departments { display: grid; grid-template-columns: 1fr; align-items: start; gap: 8px; }
@@ -55,7 +55,7 @@
 .manpower-department--teal { --dept-color: #147a9b; --dept-soft: #e4f4f8; }
 .manpower-department--orange { --dept-color: #bd263e; --dept-soft: #fce9ec; }
 .manpower-department--green { --dept-color: #126a9a; --dept-soft: #e7f3fa; }
-.manpower-department > header { min-height: 52px; justify-content: space-between; gap: 10px; padding: 7px 11px; border-bottom: 1px solid #e6eef4; background: linear-gradient(105deg, var(--dept-soft), #fff); color: var(--dept-color); }
+.manpower-department > header { min-height: 52px; justify-content: space-between; gap: 10px; padding: 7px 11px; border-bottom: 1px solid #e6eef4; background: var(--dept-soft); color: var(--dept-color); }
 .manpower-department-title { min-width: 0; }
 .manpower-department h4 { display: flex; align-items: center; gap: 7px; margin: 0; font-size: 13px; font-weight: 800; }
 .manpower-department h4 i { width: 18px; color: var(--dept-color); text-align: center; }
@@ -230,7 +230,7 @@
   .manpower-print-context { display: flex !important; min-height: 8mm; align-items: center; justify-content: space-between; margin-bottom: 1.4mm; padding: 1mm 2.2mm; border: .3mm solid #8db8d5; border-radius: 1.8mm; background: #edf7fd; color: var(--mp-navy); font-size: 7.2pt; }
   .manpower-print-context strong { font-size: 8.2pt; }
   .manpower-summary { grid-template-columns: repeat(4, minmax(0, 1fr)) !important; gap: 1.4mm; margin-bottom: 1.4mm; }
-  .manpower-summary article { min-height: 11mm; gap: 1.4mm; padding: 1.1mm 2mm; border: .3mm solid #c7ddea; border-top: 1mm solid #176fb3; border-radius: 2mm; background: #f8fcff; box-shadow: 0 .7mm 1.8mm rgba(18, 73, 112, .08); }
+  .manpower-summary article { min-height: 11mm; gap: 1.4mm; padding: 1.1mm 2mm; border: .3mm solid #c7ddea; border-top: 1mm solid #0069a5; border-radius: 2mm; background: #f8fcff; box-shadow: 0 .7mm 1.8mm rgba(18, 73, 112, .08); }
   .manpower-summary article:nth-child(2) { border-top-color: var(--mp-red); }
   .manpower-summary article:nth-child(3) { border-top-color: #d98a00; background: #fffaf1; }
   .manpower-summary article:nth-child(4) { border-top-color: #7251b5; background: #faf7ff; }
@@ -239,7 +239,7 @@
   .manpower-summary article strong { font-size: 13pt; }
   .manpower-shifts { margin-bottom: 1.4mm; }
   .manpower-shifts button { display: none !important; }
-  .manpower-shifts button.active { display: flex !important; min-height: 8mm; align-items: center; justify-content: center; gap: 1.6mm; border: .3mm solid #064c84; border-bottom: .8mm solid var(--mp-red); border-radius: 1.8mm; font-size: 7pt; box-shadow: 0 .6mm 1.6mm rgba(6, 76, 132, .12); }
+  .manpower-shifts button.active { display: flex !important; min-height: 8mm; align-items: center; justify-content: center; gap: 1.6mm; border: .3mm solid #064975; border-bottom: .8mm solid var(--mp-red); border-radius: 1.8mm; font-size: 7pt; box-shadow: 0 .6mm 1.6mm rgba(6, 76, 132, .12); }
   .manpower-shifts button.active i { font-size: 8pt; }
   .manpower-shifts button.active span { font-size: 8pt; }
   .manpower-shifts button.active small { display: block; color: #e5f4ff; font-size: 7pt; }
@@ -292,3 +292,133 @@
   .manpower-print-sheet.manpower-print-dense .manpower-person-role { display: none; }
   .manpower-print-sheet.manpower-print-dense .manpower-status { margin-top: .2mm; padding: .15mm .65mm; font-size: 4.2pt; }
 }
+
+@media screen {
+  .manpower-header > div:first-child { display: flow-root; }
+  .manpower-brand-logo { float: left; object-fit: contain; margin-inline-end: 8px; }
+  .manpower-person-photo { position: relative; }
+  .manpower-uniform-badge {
+    position: absolute;
+    left: var(--badge-x, 67%);
+    top: var(--badge-y, 82%);
+    width: 15%;
+    aspect-ratio: 1.22;
+    transform: translate(-50%, -50%) rotate(var(--badge-angle, -5deg));
+    border-radius: 1px;
+    background: #f2eee6 url('/luckxay-manpower-logo.jpg') center 29% / 208% auto no-repeat;
+    box-shadow: inset 0 0 0 .5px #38506150, 0 .5px 1px #142b4940;
+    mix-blend-mode: multiply;
+    pointer-events: none;
+  }
+  .manpower-person-photo img[src$="avatar-doctor.png"] + .manpower-uniform-badge {
+    --badge-x: 66%; --badge-y: 88%; --badge-angle: -2deg;
+  }
+  .manpower-person-photo img[src$="avatar-nurse.png"] + .manpower-uniform-badge {
+    --badge-x: 68%; --badge-y: 89%; --badge-angle: 5deg;
+  }
+  .manpower-person-photo img[src$="avatar-pharmacy.png"] + .manpower-uniform-badge {
+    --badge-x: 67%; --badge-y: 79%;
+  }
+  .manpower-person-photo img[src$="avatar-laboratory.png"] + .manpower-uniform-badge {
+    --badge-x: 64%; --badge-y: 93%; --badge-angle: 4deg;
+  }
+  .manpower-person-photo img[src$="avatar-imaging.png"] + .manpower-uniform-badge {
+    --badge-x: 57%; --badge-y: 80%; --badge-angle: 2deg;
+  }
+}
+
+@media screen {
+  .manpower-view {
+    --mp-divider: #dbe3e9;
+    --mp-muted: #536779;
+    --mp-surface: #f2f5f7;
+    padding-block: 8px 16px;
+  }
+
+  .manpower-header { padding: 4px 0 8px; border-left: 0; margin-bottom: 8px; }
+  .manpower-header h3 { font-size: 16px; line-height: 1.4; }
+  .manpower-header p { font-size: 11px; color: var(--mp-muted); }
+  .manpower-brand-logo { width: 40px; height: 40px; }
+  .manpower-local-badge { background: var(--mp-surface); color: var(--mp-muted); border-color: var(--mp-divider); }
+
+  .manpower-summary { gap: 4px; margin-bottom: 8px; }
+  .manpower-summary article { min-height: 36px; padding: 4px 8px; box-shadow: none; border-radius: 4px; }
+  .manpower-summary article > span { width: 20px; height: 20px; background: none; color: var(--mp-blue); font-size: 12px; }
+  .manpower-summary article > .is-red { color: var(--mp-red); }
+  .manpower-summary article small { color: var(--mp-muted); font-size: 11px; }
+  .manpower-summary article strong { font-size: 15px; }
+  .manpower-shifts button { min-height: 34px; border-radius: 4px; }
+  .manpower-shifts button.active { box-shadow: none; border-color: var(--mp-blue); }
+
+  .manpower-departments { gap: 4px; }
+  .manpower-departments .manpower-department {
+    --dept-color: var(--mp-navy);
+    --dept-soft: var(--mp-surface);
+    border: 1px solid var(--mp-divider);
+    border-radius: 4px;
+    box-shadow: none;
+  }
+  .manpower-department > header { min-height: 34px; padding: 4px 8px; gap: 6px; }
+  .manpower-department-title { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 8px; }
+  .manpower-department h4 { font-size: 12px; }
+  .manpower-department-title > small { margin: 0; font-size: 10px; color: var(--mp-muted); }
+  .manpower-department-actions > strong { font-size: 11px; }
+  .manpower-department header button { padding: 3px 6px; font-size: 11px; }
+  .manpower-people { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px; padding: 4px; overflow: visible; }
+  .manpower-people:has(> .manpower-empty:only-child) { display: none; }
+  .manpower-department:has(.manpower-empty) > header { border-bottom: 0; }
+  .manpower-person { min-height: 0; padding: 5px; box-shadow: none; border-radius: 4px; }
+  .manpower-person-info strong { min-height: 0; font-size: 12px; }
+  .manpower-person-info small, .manpower-person-role { font-size: 10px; color: var(--mp-muted); }
+  .manpower-status { border-radius: 4px; padding: 3px 5px; font-size: 10px; font-weight: 600; }
+  .manpower-status--working, .manpower-status--swapped { background: #eaf3fa; color: var(--mp-navy); }
+  .manpower-status--leave { background: var(--mp-surface); color: var(--mp-muted); }
+  .manpower-overview { margin-top: 8px; padding: 6px 8px; border: 1px solid var(--mp-divider); border-radius: 4px; background: #fff; box-shadow: none; }
+  .manpower-overview textarea { min-height: 54px; }
+}
+
+@media screen and (max-width: 1199px) {
+  .manpower-people { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+@media screen and (max-width: 850px) {
+  .manpower-people { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media screen and (max-width: 650px) {
+  .manpower-people { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media screen and (max-width: 400px) {
+  .manpower-people { grid-template-columns: minmax(0, 1fr); }
+}
+/* Render the same roster cards at a fixed width for the PDF canvas. */
+.manpower-pdf-capture { min-height: 0; box-sizing: border-box; }
+.manpower-pdf-capture .manpower-print-sheet { width: 100%; }
+.manpower-pdf-capture .manpower-print-context { display: flex; gap: 12px; margin: 4px 0; }
+.manpower-pdf-capture .manpower-people { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+.manpower-pdf-capture .manpower-overview-print { display: block; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+.manpower-pdf-capture {
+  position: absolute;
+  left: -10000px;
+  top: 0;
+  width: 1100px;
+  padding: 0;
+  background: #fff;
+  font-size: 12px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.manpower-pdf-capture .manpower-print-context {
+  justify-content: space-between;
+  padding: 4px 8px;
+  border: 1px solid #dbe3e9;
+  background: #f2f5f7;
+}
+.manpower-pdf-capture .manpower-person-photo { width: 44px; height: 53px; }
+.manpower-pdf-capture .manpower-person { grid-template-columns: 44px minmax(0, 1fr); }
+
+.manpower-pdf-capture .manpower-header p,
+.manpower-pdf-capture .manpower-person-role { display: none; }
+.manpower-pdf-capture .manpower-department > header { min-height: 24px; padding-block: 2px; }
+.manpower-pdf-capture .manpower-person { padding: 3px; row-gap: 2px; }
+.manpower-pdf-capture .manpower-people { padding: 3px; gap: 3px; }
+.manpower-pdf-capture .manpower-summary article { min-height: 30px; }
