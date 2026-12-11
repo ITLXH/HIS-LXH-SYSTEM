@@ -8,8 +8,8 @@ function assignment(name) {
   assert.ok(start >= 0, `Missing ${name}`);
   return source.slice(start, source.indexOf('\n};', start) + 3);
 }
-let loginVisible = true, appVisible = false, rendered = 0, desktops = 0, requests = 0;
-let closed = 0, removed = 0;
+let loginVisible = true, appVisible = false, tvVisible = false, tvRoute = false, rendered = 0, desktops = 0, requests = 0;
+let closed = 0, removed = 0, queueStopped = 0;
 const container = { querySelector: () => null, insertAdjacentHTML() { rendered++; } };
 const context = vm.createContext({
   currentUser: null, lisResultGeneration: 1, lisResultNotificationsSeeded: false,
@@ -18,10 +18,12 @@ const context = vm.createContext({
   clinicalDesktopNotifications: new Set([{ close() { closed++; } }]),
   document: { getElementById: () => ({ replaceChildren() { removed++; } }) },
   validateHisAuthSessionRecord: record => ({ valid: record?.valid === true }),
-  $: selector => ({ is: () => selector === '#login-section' ? loginVisible : appVisible }),
+  $: selector => ({ is: () => ({ '#login-section': loginVisible, '#app-content': appVisible, '#view-queue_ticket_display': tvVisible })[selector] }),
+  stopOpdTicketWorkspace: () => { queueStopped++; },
   Notification: Object.assign(function () { desktops++; }, { permission: 'granted' }),
   window: {
     Notification: true, isLocalOpdTestPreview: () => false,
+    parseProtectedRoute: () => ({ view: tvRoute ? 'queue_ticket_display' : 'opd' }),
     readAuthSession: () => ({ valid: true }),
     getGlobalClinicalToastContainer: () => container,
     getGlobalClinicalResultToastContainer: () => container,
@@ -30,7 +32,7 @@ const context = vm.createContext({
     opdTestLisRequest: async () => { requests++; return { data: [] }; },
   },
 });
-for (const name of ['canShowClinicalNotifications', 'isLisResultNotificationRecipient',
+for (const name of ['isOpdQueueTvDisplay', 'canShowClinicalNotifications', 'isLisResultNotificationRecipient',
   'showLisResultToast', 'showLisResultDesktopNotification', 'fetchRecentLisResultFiles',
   'clearClinicalNotificationPresentation', 'showOpdQueueToast', 'showOpdDesktopNotification',
   'showIpdCareTaskDesktopNotification']) {
@@ -52,6 +54,14 @@ loginVisible = false; appVisible = true;
 assert.equal(vm.runInContext('window.isLisResultNotificationRecipient()', context), true);
 vm.runInContext('window.showLisResultToast(alert)', context);
 assert.equal(rendered, 1, 'Authenticated staff in the app retain notifications');
+tvVisible = true;
+vm.runInContext('window.showLisResultToast(alert); window.showLisResultDesktopNotification(alert); window.showOpdQueueToast("Synthetic", "OPD"); window.showOpdDesktopNotification("Synthetic", "OPD")', context);
+assert.equal(rendered, 1, 'Authenticated TV view never renders clinical alerts');
+assert.equal(desktops, 0, 'Authenticated TV view never sends desktop alerts');
+tvVisible = false;
+tvRoute = true;
+assert.equal(vm.runInContext('window.canShowClinicalNotifications()', context), false, 'TV URL suppresses notifications before the view renders');
+tvRoute = false;
 context.window.readAuthSession = () => ({ valid: false });
 assert.equal(vm.runInContext('window.isLisResultNotificationRecipient()', context), false);
 assert.match(source, /onAuthStateChange\([\s\S]{0,200}SIGNED_OUT/,
@@ -63,6 +73,8 @@ assert.equal(context.clinicalDesktopNotifications.size, 0);
 let signOutHandler;
 context.supabaseClient = { auth: { onAuthStateChange(handler) { signOutHandler = handler; } } };
 context.onlinePresence = { stop() {} };
+const closeQueue = source.indexOf('function closeOpdTicketWorkspace()');
+vm.runInContext(source.slice(closeQueue, source.indexOf('\n}', closeQueue) + 2), context);
 const begin = source.indexOf('supabaseClient.auth.onAuthStateChange(');
 vm.runInContext(source.slice(begin, source.indexOf('\n});', begin) + 4), context);
 context.$ = () => ({ hide() {}, show() {}, removeClass() {} });
@@ -71,4 +83,5 @@ signOutHandler('TOKEN_REFRESHED');
 assert.ok(context.currentUser);
 signOutHandler('SIGNED_OUT');
 assert.equal(context.currentUser, null, 'SDK sign-out immediately invalidates cached role');
-console.log('Notification auth boundary: anonymous, login-page stale role, expired session and authenticated staff passed.');
+assert.equal(queueStopped, 1, 'SDK sign-out tears down the ticket workspace');
+console.log('Notification auth boundary: anonymous, login-page stale role, expired session, authenticated staff and TV passed.');
