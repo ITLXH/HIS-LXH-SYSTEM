@@ -1,0 +1,161 @@
+<section id="view-queue_tickets" class="queue-staff" aria-labelledby="queue-staff-title" style="display: none;">
+  <header class="queue-page-header">
+    <h1 id="queue-staff-title">ຈັດການຄິວ</h1>
+    <div class="queue-staff-group queue-page-tools">
+      <a href="/queue-tickets/tv" target="_blank" rel="noopener" class="btn btn-primary" aria-haspopup="dialog" data-queue-tv-link>
+        <i class="fas fa-tv" aria-hidden="true"></i>ເປີດໜ້າສະແດງຄິວ
+      </a>
+      <button type="button" class="btn btn-outline-primary" id="promoSettings">
+        <i class="fas fa-sliders-h" aria-hidden="true"></i>ຈັດການສະແດງໜ້າຄິວ
+      </button>
+      <button type="button" class="btn btn-outline-primary" aria-haspopup="dialog" data-queue-voice-settings hidden>
+        <i class="fas fa-volume-up" aria-hidden="true"></i>ຈັດການສຽງ
+      </button>
+    </div>
+    <time data-queue-clock></time>
+  </header>
+  <div class="queue-staff-panels">
+    <div class="queue-staff-latest" data-queue-latest>
+      <h2><i class="fas fa-bullhorn" aria-hidden="true"></i> ເອີ້ນລ່າສຸດ</h2>
+      <div class="queue-latest-summary" data-queue-latest-summary hidden>
+        <strong data-queue-latest-number></strong>
+        <div class="queue-latest-room">
+          <span>ຫ້ອງກວດ</span>
+          <span data-queue-latest-room></span>
+        </div>
+      </div>
+      <div class="queue-latest-patient" data-queue-latest-details hidden>
+        <span data-queue-latest-name></span>
+        <span data-queue-latest-hn></span>
+      </div>
+      <p data-queue-latest-empty>ຍັງບໍ່ມີຄິວທີ່ເອີ້ນ</p>
+    </div>
+    <div class="queue-staff-picker">
+      <label for="opd-queue-choice">ເລືອກຄິວ</label>
+      <select id="opd-queue-choice" class="form-select form-select-sm" data-queue-choice disabled>
+        <option value="">ເລືອກຄົນເຈັບ</option>
+      </select>
+      <div data-queue-choice-details aria-live="polite" hidden></div>
+      <fieldset data-queue-choice-actions aria-label="ຈັດການຄິວທີ່ເລືອກ" hidden></fieldset>
+      <div role="status" data-queue-status hidden></div>
+      <div role="status" data-queue-voice-status hidden></div>
+    </div>
+  </div>
+  <section class="queue-history" data-queue-history aria-labelledby="queue-history-title">
+    <header class="queue-history-toolbar">
+      <h2 id="queue-history-title">ປະຫວັດການເອີ້ນຄິວ</h2>
+      <div class="queue-staff-group">
+        <button type="button" class="btn btn-sm btn-outline-primary" data-queue-history-day="today" aria-pressed="true">ມື້ນີ້</button>
+        <button type="button" class="btn btn-sm btn-outline-primary" data-queue-history-day="yesterday" aria-pressed="false">ມື້ວານ</button>
+        <input type="date" class="form-control form-control-sm w-auto" aria-label="ວັນທີ່ເອີ້ນຄິວ" data-queue-history-date>
+      </div>
+    </header>
+    <div class="queue-history-results">
+      <table class="queue-history-table" aria-labelledby="queue-history-title" hidden>
+        <thead>
+          <tr>
+            <th scope="col">ເລກຄິວ</th><th scope="col">ເວລາເອີ້ນ</th><th scope="col">HN</th>
+            <th scope="col">ຊື່ນາມສະກຸນ</th><th scope="col">ຫ້ອງກວດ</th>
+            <th scope="col" data-queue-history-actions hidden>ຈັດການ</th>
+          </tr>
+        </thead>
+        <tbody data-queue-history-rows></tbody>
+      </table>
+    </div>
+    <p class="queue-history-status" data-queue-history-status role="status">ກຳລັງໂຫຼດປະຫວັດ…</p>
+    <nav class="queue-history-pagination" data-queue-history-pagination aria-label="ໜ້າປະຫວັດຄິວ" hidden>
+      <span data-queue-history-range></span>
+      <button type="button" class="btn btn-sm btn-outline-secondary" data-queue-history-prev>ກ່ອນໜ້າ</button>
+      <button type="button" class="btn btn-sm btn-outline-secondary" data-queue-history-next>ຖັດໄປ</button>
+    </nav>
+  </section>
+  <dialog class="queue-screen-dialog" aria-labelledby="queue-screen-title" data-queue-tv-picker>
+    <div class="queue-promo-bar">
+      <h2 id="queue-screen-title">ເລືອກຈໍສະແດງຄິວ</h2>
+      <form method="dialog"><button type="submit" class="queue-screen-control">ປິດ</button></form>
+    </div>
+    <div class="queue-screen-toolbar">
+      <h3 id="queue-connected-screens">ຈໍທີ່ເຊື່ອມຢູ່</h3>
+      <button type="button" class="queue-screen-control" data-queue-tv-detect>
+        <i class="fas fa-sync-alt" aria-hidden="true"></i> ກວດຫາຈໍ
+      </button>
+    </div>
+    <div class="queue-screen-sources" role="group" aria-labelledby="queue-connected-screens" data-queue-tv-screens></div>
+    <p class="queue-screen-status" data-queue-tv-picker-status role="status" hidden></p>
+    <div class="queue-screen-setup">
+      <details name="queue-screen-setup">
+        <summary class="queue-screen-control"><i class="fas fa-plug" aria-hidden="true"></i> HDMI</summary>
+        <p>ເລືອກຊ່ອງ HDMI ຈາກຣີໂມດ TV. ກົດ <kbd>Windows + P</kbd> → <strong>Extend</strong> ແລ້ວກົດ <strong>ກວດຫາຈໍ</strong>.</p>
+      </details>
+      <details name="queue-screen-setup">
+        <summary class="queue-screen-control"><i class="fas fa-wifi" aria-hidden="true"></i> ຈໍໄຮ້ສາຍ</summary>
+        <p>ກົດ <kbd>Windows + K</kbd> ແລ້ວເລືອກ TV ທີ່ຮອງຮັບ Miracast. ກົດ <kbd>Windows + P</kbd> → <strong>Extend</strong> ແລ້ວກົດ <strong>ກວດຫາຈໍ</strong>.</p>
+      </details>
+      <button type="button" class="queue-screen-control" data-queue-tv-new-window>
+        <i class="fas fa-external-link-alt" aria-hidden="true"></i> ເປີດໜ້າຕ່າງແຍກ
+      </button>
+    </div>
+  </dialog>
+  <dialog class="queue-promo-dialog queue-voice-dialog" aria-labelledby="queue-voice-title" data-queue-voice-dialog>
+    <div class="queue-promo-bar">
+      <h2 id="queue-voice-title">ຈັດການສຽງ</h2>
+      <form method="dialog"><button class="btn btn-sm btn-outline-secondary">ປິດ</button></form>
+    </div>
+    <form class="queue-voice-form" data-queue-voice-form>
+      <div>
+        <label class="form-label" for="queue-voice-style">ສຽງເອີ້ນຄິວພາສາລາວ</label>
+        <select class="form-select" id="queue-voice-style" name="voiceStyle">
+          <optgroup label="Keomany · ສຽງຜູ້ຍິງ">
+            <option value="formal">Keomany · ປະກາດທາງການ</option>
+            <option value="standard">Keomany · ມາດຕະຖານ</option>
+            <option value="gentle">Keomany · ນຸ່ມນວນ</option>
+            <option value="brisk">Keomany · ກະຊັບ</option>
+            <option value="clear">Keomany · ອ່ານເລກຫ່າງຂຶ້ນ</option>
+            <option value="chime">Keomany · ກະດິ່ງນຳ 3 ສຽງ</option>
+          </optgroup>
+          <optgroup label="Chanthavong · ສຽງຜູ້ຊາຍ">
+            <option value="chanthavong-standard">Chanthavong · ມາດຕະຖານ</option>
+            <option value="chanthavong-gentle">Chanthavong · ນຸ່ມນວນ</option>
+            <option value="chanthavong-brisk">Chanthavong · ກະຊັບ</option>
+            <option value="chanthavong-clear">Chanthavong · ອ່ານເລກຫ່າງຂຶ້ນ</option>
+            <option value="chanthavong-chime">Chanthavong · ກະດິ່ງນຳ 3 ສຽງ</option>
+          </optgroup>
+        </select>
+      </div>
+      <p class="mb-0 text-body-secondary">ຄິວຕົວຢ່າງ A001 · ຫ້ອງກວດ 2</p>
+      <p class="mb-0" role="status" data-queue-voice-preview-status hidden></p>
+      <div class="queue-promo-bar">
+        <button type="button" class="btn btn-outline-primary" data-queue-voice-preview>
+          <i class="fas fa-play" aria-hidden="true"></i> ທົດສອບສຽງ
+        </button>
+        <button type="submit" class="btn btn-primary">ບັນທຶກ</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="promoDialog" class="queue-promo-dialog" aria-labelledby="queue-promo-title">
+    <div class="queue-promo-bar">
+      <h2 id="queue-promo-title">ຈັດການສື່ຈໍ TV</h2>
+      <form method="dialog"><button class="btn btn-sm btn-outline-secondary">ປິດ</button></form>
+    </div>
+    <div class="queue-promo-editor">
+      <div>
+        <label for="promoFile" class="form-label">ເພີ່ມຮູບ ຫຼື ວິດີໂອ</label>
+        <input id="promoFile" type="file" class="form-control" multiple accept="image/*,video/*">
+        <ol id="promoList" class="queue-promo-list"></ol>
+      </div>
+      <div>
+        <div class="queue-promo-bar"><strong>Preview</strong><span id="promoPreviewCount"></span></div>
+        <div id="promoPreview" class="queue-promo-preview"></div>
+        <div class="queue-promo-bar">
+          <button type="button" class="btn btn-sm btn-outline-primary" id="promoPrev" aria-label="ໄຟລ໌ກ່ອນໜ້າ">‹</button>
+          <span id="promoPreviewName"></span>
+          <button type="button" class="btn btn-sm btn-outline-primary" id="promoNext" aria-label="ໄຟລ໌ຖັດໄປ">›</button>
+        </div>
+      </div>
+    </div>
+    <div class="queue-promo-bar">
+      <span id="promoStatus" role="status"></span>
+      <button type="button" class="btn btn-primary" id="publishPromo" disabled>ສະແດງຂຶ້ນ TV</button>
+    </div>
+  </dialog>
+</section>

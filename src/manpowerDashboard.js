@@ -139,6 +139,22 @@ function createId() {
 export function installManpowerDashboard({ escapeHtml = value => String(value ?? ''), staffBackend = null, backend = null, getCurrentUser = null, canManage = null } = {}) {
   const state = { date: today(), shift: 'morning', staff: [], assignments: [], history: [], overviews: overviewsForDate(today()), mode: 'local', initialized: false, unsubscribe: null, refreshTimer: null, overviewSaveTimers: new Map(), overviewSaveVersions: new Map(), pendingOverviewValues: new Map() };
   window.manpowerDashboardState = state;
+  let readGeneration = 0;
+  let active = false;
+  let loadedDate = '';
+  let exportingPdf = false;
+  const session = () => typeof getCurrentUser === 'function' ? getCurrentUser() : null;
+  const readScope = () => ({ generation: readGeneration, user: session(), date: state.date });
+  const isCurrentRead = scope => active && scope.generation === readGeneration && scope.user === session() && scope.date === state.date;
+  window.teardownManpowerReads = function () {
+    active = false;
+    readGeneration++;
+    window.clearTimeout(state.refreshTimer);
+    state.refreshTimer = null;
+    state.unsubscribe?.();
+    state.unsubscribe = null;
+    // Overview save timers are independent writes and must finish when leaving the page.
+  };
 
   const isLocalMode = () => state.mode === 'local';
   const mayManage = () => isLocalMode() || (typeof canManage === 'function' && canManage());
@@ -160,10 +176,6 @@ export function installManpowerDashboard({ escapeHtml = value => String(value ??
 
   const loadStaff = async () => {
     if (window.isLocalManpowerPreview?.()) return readLocalStaff();
-    const sharedState = window.staffManagementState;
-    if (sharedState?.initialized && sharedState.mode === 'supabase' && Array.isArray(sharedState.records)) {
-      return sharedState.records.filter(item => item?.id && item?.fullName && item?.status !== 'inactive');
-    }
     if (staffBackend?.load) {
       const records = await staffBackend.load();
       return Array.isArray(records) ? records.filter(item => item?.id && item?.fullName && item?.status !== 'inactive') : [];
@@ -215,8 +227,9 @@ export function installManpowerDashboard({ escapeHtml = value => String(value ??
   const loadProductionOverviews = async () => {
     if (isLocalMode() || !backend?.loadOverviews) return;
     const loadedDate = state.date;
+    const scope = readScope();
     const records = await backend.loadOverviews(loadedDate);
-    if (state.date !== loadedDate) return;
+    if (!isCurrentRead(scope)) return;
     const loadedOverviews = { morning: '', evening: '', night: '' };
     records.forEach(item => {
       if (Object.hasOwn(loadedOverviews, item.shift)) loadedOverviews[item.shift] = item.overview;
@@ -230,19 +243,27 @@ export function installManpowerDashboard({ escapeHtml = value => String(value ??
 
   const loadProductionAssignments = async ({ includeOverviews = false } = {}) => {
     if (isLocalMode() || !backend?.loadAssignments) return;
+    const scope = readScope();
+    let assignments;
     if (includeOverviews) {
-      const [assignments] = await Promise.all([backend.loadAssignments(state.date), loadProductionOverviews()]);
-      state.assignments = assignments;
-    } else state.assignments = await backend.loadAssignments(state.date);
+      [assignments] = await Promise.all([backend.loadAssignments(scope.date), loadProductionOverviews()]);
+    } else assignments = await backend.loadAssignments(scope.date);
+    if (!isCurrentRead(scope)) return;
+    state.assignments = assignments;
+    loadedDate = scope.date;
     window.renderManpowerDashboard();
   };
 
   const scheduleRealtimeRefresh = scope => {
+    if (!active || !session() || document.hidden) return;
     window.clearTimeout(state.refreshTimer);
     state.refreshTimer = window.setTimeout(async () => {
+      if (!active || !session() || document.hidden) return;
+      const requestScope = readScope();
       try {
         if (scope === 'overviews') await loadProductionOverviews();
-        else await loadProductionAssignments();
+        else await loadProductionAssignments({ includeOverviews: scope === 'all' });
+        if (!isCurrentRead(requestScope)) return;
         window.renderManpowerDashboard();
         if (scope === 'history' && document.getElementById('manpowerHistoryModal')?.classList.contains('show')) {
           await window.loadManpowerHistory?.();
@@ -252,6 +273,9 @@ export function installManpowerDashboard({ escapeHtml = value => String(value ??
       }
     }, 180);
   };
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) scheduleRealtimeRefresh('all');
+  });
 
   const assignmentsForShift = shift => state.assignments.filter(item => item.date === state.date && item.shift === shift);
   const selectedAssignments = () => assignmentsForShift(state.shift);
@@ -262,10 +286,11 @@ export function installManpowerDashboard({ escapeHtml = value => String(value ??
     writeAssignments(state.assignments);
   }
 
-  function photo(staff, meta) {
+  function photo(staff, meta, interactive) {
     const source = staff.photoData || meta.avatar;
     const avatarClass = staff.photoData ? '' : ' class="is-department-avatar"';
-    return `<img${avatarClass} src="${escapeHtml(source)}" data-manpower-fallback="${escapeHtml(meta.avatar)}" alt="${escapeHtml(staff.photoData ? staff.fullName : `Avatar ${meta.subtitle}`)}">`;
+    const loading = interactive ? 'loading="lazy"' : 'crossorigin="anonymous"';
+    return `<img${avatarClass} ${loading} src="${escapeHtml(source)}" data-manpower-fallback="${escapeHtml(meta.avatar)}" alt="${escapeHtml(staff.photoData ? staff.fullName : `Avatar ${meta.subtitle}`)}">`;
   }
 
   function visibleAssignmentsForShift(shift, staffRecords = state.staff) {
@@ -283,7 +308,7 @@ export function installManpowerDashboard({ escapeHtml = value => String(value ??
       const status = statusMeta(assignment);
       const note = clean(assignment.note);
       return `<article class="manpower-person">
-        <div class="manpower-person-photo">${photo(staff, meta)}<span class="manpower-uniform-badge" aria-hidden="true"></span></div>
+        <div class="manpower-person-photo">${photo(staff, meta, interactive)}<span class="manpower-uniform-badge" aria-hidden="true"></span></div>
         <div class="manpower-person-info"><strong title="${escapeHtml(staff.fullName)}">${escapeHtml(staff.fullName)}</strong><small>${escapeHtml(staff.specialty || meta.subtitle)}</small><span class="manpower-person-role">${escapeHtml(meta.label)}</span>${note ? `<span class="manpower-note" title="${escapeHtml(note)}"><i class="fas fa-sticky-note"></i>${escapeHtml(note)}</span>` : ''}</div>
         <div class="manpower-person-footer"><span class="manpower-status manpower-status--${assignment.status}"><i class="fas ${status.icon}"></i>${status.label}</span>${manageAllowed ? `<button type="button" class="manpower-manage" onclick="window.openManpowerManagement('${escapeHtml(assignment.id)}')"><i class="fas fa-sliders-h"></i> ຈັດການ</button>` : ''}</div>
         ${manageAllowed ? `<button type="button" class="manpower-remove" onclick="window.removeManpowerAssignment('${escapeHtml(assignment.id)}')" aria-label="ນຳ ${escapeHtml(staff.fullName)} ອອກຈາກລາຍຊື່ປະຈຳການ"><i class="fas fa-times"></i></button>` : ''}
@@ -327,15 +352,21 @@ export function installManpowerDashboard({ escapeHtml = value => String(value ??
   }
 
   window.initManpowerDashboard = async function () {
+    window.teardownManpowerReads();
+    active = true;
+    const scope = readScope();
     const container = document.getElementById('manpowerDepartmentList');
     const badge = document.getElementById('manpowerDataBadge');
     state.initialized = false;
+    loadedDate = '';
     if (badge) badge.hidden = true;
     if (container) container.innerHTML = '<div class="manpower-loading"><span class="spinner-border spinner-border-sm" role="status"></span><strong>ກຳລັງໂຫຼດພະນັກງານ...</strong></div>';
     try {
       const isLocal = Boolean(window.isLocalManpowerPreview?.());
       state.mode = isLocal || !backend ? 'local' : 'supabase';
-      state.staff = await loadStaff();
+      const staff = await loadStaff();
+      if (!isCurrentRead(scope)) return;
+      state.staff = staff;
       if (isLocalMode()) {
         state.assignments = readJson(MANPOWER_STORAGE_KEY);
         if (!Array.isArray(state.assignments)) state.assignments = [];
@@ -356,10 +387,15 @@ export function installManpowerDashboard({ escapeHtml = value => String(value ??
             console.warn('Local manpower migration deferred:', migrationError);
           }
         }
-        const [assignments] = await Promise.all([backend.loadAssignments(state.date), loadProductionOverviews()]);
+        if (!isCurrentRead(scope)) return;
+        const [assignments] = await Promise.all([backend.loadAssignments(scope.date), loadProductionOverviews()]);
+        if (!isCurrentRead(scope)) return;
         state.assignments = assignments;
+        loadedDate = scope.date;
         state.history = [];
-        if (!state.unsubscribe && backend?.subscribe) state.unsubscribe = backend.subscribe(scope => scheduleRealtimeRefresh(scope));
+        if (!state.unsubscribe && backend?.subscribe) state.unsubscribe = backend.subscribe(change => {
+          if (scope.generation === readGeneration && scope.user === session()) scheduleRealtimeRefresh(change);
+        });
       }
       state.initialized = true;
       if (badge && isLocal) {
@@ -371,14 +407,22 @@ export function installManpowerDashboard({ escapeHtml = value => String(value ??
         ? '<i class="fas fa-laptop-code"></i> ປະຫວັດ Local ຢູ່ໃນ browser ນີ້'
         : '<i class="fas fa-shield-alt"></i> Audit Supabase ຖືກບັນທຶກອັດຕະໂນມັດ ແລະແກ້ໄຂບໍ່ໄດ້';
       window.renderManpowerDashboard();
+      if (!isLocalMode() && staffBackend?.loadPhotos) {
+        void staffBackend.loadPhotos(staff).then(photos => {
+          if (!active || scope.generation !== readGeneration || scope.user !== session() || !photos.size) return;
+          for (const record of staff) record.photoData ||= photos.get(record.photoPath) || '';
+          if (loadedDate === state.date) window.renderManpowerDashboard();
+        });
+      }
     } catch (error) {
+      if (!isCurrentRead(scope)) return;
       state.staff = [];
-      state.initialized = true;
+      state.initialized = false;
       if (badge) {
         badge.hidden = false;
         badge.innerHTML = '<i class="fas fa-exclamation-triangle"></i> ໂຫຼດບໍ່ສຳເລັດ';
       }
-      if (container) container.innerHTML = `<div class="manpower-loading manpower-loading--error"><i class="fas fa-exclamation-triangle"></i><strong>ໂຫຼດພະນັກງານຈາກ Supabase ບໍ່ສຳເລັດ</strong><small>${escapeHtml(error?.message || 'Unknown error')}</small></div>`;
+      if (container) container.innerHTML = `<div class="manpower-loading manpower-loading--error" role="alert"><i class="fas fa-exclamation-triangle"></i><strong>ໂຫຼດຕາຕະລາງການປະຈຳການບໍ່ສຳເລັດ</strong><small>${escapeHtml(error?.message || 'Unknown error')}</small><button type="button" class="btn btn-outline-primary" onclick="window.initManpowerDashboard()">ລອງໃໝ່</button></div>`;
     }
   };
 
@@ -475,6 +519,7 @@ export function installManpowerDashboard({ escapeHtml = value => String(value ??
   window.setManpowerDate = async function (date) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(clean(date))) return;
     state.date = date;
+    if (!state.initialized) return window.initManpowerDashboard();
     if (isLocalMode()) {
       state.overviews = overviewsForDate(state.date);
       window.renderManpowerDashboard();
@@ -487,25 +532,11 @@ export function installManpowerDashboard({ escapeHtml = value => String(value ??
   window.changeManpowerDate = async function (days) {
     const date = new Date(`${state.date}T12:00:00`);
     date.setDate(date.getDate() + Number(days || 0));
-    state.date = localDate(date);
-    if (isLocalMode()) {
-      state.overviews = overviewsForDate(state.date);
-      window.renderManpowerDashboard();
-    }
-    else {
-      try { await loadProductionAssignments({ includeOverviews: true }); } catch (error) { await notify('ໂຫຼດຕາຕະລາງປະຈຳການບໍ່ສຳເລັດ', error.message); }
-    }
+    return window.setManpowerDate(localDate(date));
   };
 
   window.goToManpowerToday = async function () {
-    state.date = today();
-    if (isLocalMode()) {
-      state.overviews = overviewsForDate(state.date);
-      window.renderManpowerDashboard();
-    }
-    else {
-      try { await loadProductionAssignments({ includeOverviews: true }); } catch (error) { await notify('ໂຫຼດຕາຕະລາງປະຈຳການບໍ່ສຳເລັດ', error.message); }
-    }
+    return window.setManpowerDate(today());
   };
 
   window.openManpowerHistory = async function () {
@@ -532,17 +563,21 @@ export function installManpowerDashboard({ escapeHtml = value => String(value ??
   };
 
   window.loadManpowerHistory = async function () {
+    const scope = readScope();
     if (!isLocalMode() && backend?.loadHistory) {
       const body = document.getElementById('manpowerHistoryRows');
       if (body) body.innerHTML = '<tr><td colspan="7" class="manpower-history-empty"><span class="spinner-border spinner-border-sm" role="status"></span><strong>ກຳລັງໂຫຼດປະຫວັດ...</strong></td></tr>';
       try {
-        state.history = await backend.loadHistory({
+        const history = await backend.loadHistory({
           date: document.getElementById('manpowerHistoryDate')?.value,
           shift: document.getElementById('manpowerHistoryShift')?.value,
           type: document.getElementById('manpowerHistoryType')?.value,
           action: document.getElementById('manpowerHistoryAction')?.value
         });
+        if (!isCurrentRead(scope)) return;
+        state.history = history;
       } catch (error) {
+        if (!isCurrentRead(scope)) return;
         if (body) body.innerHTML = `<tr><td colspan="7" class="manpower-history-empty text-danger"><i class="fas fa-exclamation-triangle"></i><strong>ໂຫຼດປະຫວັດບໍ່ສຳເລັດ</strong><small>${escapeHtml(error.message)}</small></td></tr>`;
         return;
       }
@@ -594,52 +629,71 @@ export function installManpowerDashboard({ escapeHtml = value => String(value ??
   };
 
   async function printManpower(allShifts = false) {
-    if (!state.initialized) return notify('ກຳລັງໂຫຼດຕາຕະລາງ', 'ກະລຸນາລໍຖ້າລາຍຊື່', 'info');
+    if (exportingPdf) return;
+    if (!state.initialized || (!isLocalMode() && loadedDate !== state.date)) {
+      return notify('ຕາຕະລາງຍັງບໍ່ພ້ອມ', 'ກະລຸນາໂຫຼດຕາຕະລາງຂອງວັນທີ່ເລືອກໃຫ້ສຳເລັດກ່ອນພິມ', 'info');
+    }
+    const scope = readScope();
     const date = state.date.split('-').reverse().join('/');
     const shifts = allShifts ? Object.keys(SHIFTS) : [state.shift];
     const label = allShifts ? 'ທຸກກະ' : SHIFTS[state.shift].label;
+    const pages = shifts.map(shift => shiftPrintMarkup(shift, date));
     const sheet = document.createElement('section');
     sheet.className = 'manpower-view manpower-pdf-capture';
-
+    const buttons = document.querySelectorAll('[data-manpower-pdf]');
+    const status = document.getElementById('manpowerPdfStatus');
+    exportingPdf = true;
+    buttons.forEach(button => { button.disabled = true; });
+    if (status) status.hidden = false;
     document.body.append(sheet);
     try {
-      const pdf = new window.jspdf.jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
+      const [{ default: html2canvas }, { jsPDF }] = await Promise.all([import('html2canvas'), import('jspdf')]);
+      const pdf = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4', compress: true });
       const margin = 4;
       const printableWidth = pdf.internal.pageSize.getWidth() - 2 * margin;
       const printableHeight = pdf.internal.pageSize.getHeight() - 2 * margin;
       sheet.style.minHeight = `${1100 * printableHeight / printableWidth}px`;
-      const pages = shifts.map(shift => shiftPrintMarkup(shift, date));
       for (const [index, markup] of pages.entries()) {
+        if (!isCurrentRead(scope)) return;
         sheet.style.width = '';
         sheet.innerHTML = markup;
-        await document.fonts.ready;
-        await Promise.all([...sheet.querySelectorAll('img')].map(async image => {
-          image.loading = 'eager';
-          const source = image.src;
-          image.crossOrigin = 'anonymous';
-          image.src = source;
-          try {
-            await image.decode();
-          } catch {
-            const fallback = image.dataset.manpowerFallback;
-            if (!fallback) return;
-            image.src = fallback;
-            await image.decode().catch(() => {});
+        const images = [...sheet.querySelectorAll('img')];
+        let assetTimer;
+        await Promise.race([
+          Promise.allSettled([document.fonts.ready, ...images.map(image => image.decode())]),
+          new Promise(resolve => { assetTimer = window.setTimeout(resolve, 2000); })
+        ]).finally(() => window.clearTimeout(assetTimer));
+        for (const image of images) {
+          if ((!image.complete || !image.naturalWidth) && image.dataset.manpowerFallback) {
+            image.src = image.dataset.manpowerFallback;
+            image.classList.add('is-department-avatar');
           }
-        }));
+        }
         // Fit the layout to the paper aspect ratio before rasterizing it.
         const widthForHeight = Math.ceil((sheet.scrollHeight + 1) * printableWidth / printableHeight);
         if (widthForHeight > sheet.offsetWidth) sheet.style.width = widthForHeight + 'px';
-        const canvas = await window.html2canvas(sheet, { scale: 2, useCORS: true, backgroundColor: '#ffffff', logging: false });
+        const canvas = await html2canvas(sheet, {
+          scale: 2,
+          useCORS: true,
+          imageTimeout: 2000,
+          backgroundColor: '#ffffff',
+          logging: false,
+          // The capture iframe would also wait for images in the live dashboard.
+          ignoreElements: element => element.parentElement === document.body && element !== sheet
+        });
         const scale = Math.min(printableWidth / canvas.width, printableHeight / canvas.height);
         if (index) pdf.addPage('a4', 'landscape');
-        pdf.addImage(canvas, 'PNG', (pdf.internal.pageSize.getWidth() - canvas.width * scale) / 2, margin, canvas.width * scale, canvas.height * scale);
+        pdf.addImage(canvas.toDataURL('image/jpeg', 0.94), 'JPEG', (pdf.internal.pageSize.getWidth() - canvas.width * scale) / 2, margin, canvas.width * scale, canvas.height * scale);
       }
-      pdf.save(`ກະເຂົ້າວຽກປະຈຳວັນ_${label}_${date.replaceAll('/', '-')}.pdf`);
+      if (isCurrentRead(scope)) pdf.save(`ກະເຂົ້າວຽກປະຈຳວັນ_${label}_${date.replaceAll('/', '-')}.pdf`);
     } catch (error) {
-      await notify('ບັນທຶກ PDF ບໍ່ສຳເລັດ', error.message, 'error');
+      if (isCurrentRead(scope)) void notify('ບັນທຶກ PDF ບໍ່ສຳເລັດ', 'ກະລຸນາລອງພິມອີກຄັ້ງ', 'error');
+      console.error('Manpower PDF export failed:', error);
     } finally {
       sheet.remove();
+      exportingPdf = false;
+      buttons.forEach(button => { button.disabled = false; });
+      if (status) status.hidden = true;
     }
   }
 

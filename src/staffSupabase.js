@@ -66,7 +66,20 @@ export function createStaffSupabaseBackend({ client, tableName, deleteRecord }) 
         .order('Employee_Type', { ascending: true })
         .order('Full_Name', { ascending: true });
       if (error) throw new Error(`Staff Profiles: ${error.message}`);
-      return Promise.all((data || []).map(async row => mapStaffRow(row, await signedAvatarUrl(client, row.Photo_Path))));
+      return (data || []).map(row => mapStaffRow(row));
+    },
+
+    async loadPhotos(records) {
+      const paths = [...new Set(records.map(record => record.photoPath).filter(Boolean))];
+      if (!paths.length) return new Map();
+      try {
+        const { data, error } = await client.storage.from(STAFF_AVATAR_BUCKET).createSignedUrls(paths, 6 * 60 * 60);
+        if (error) throw error;
+        return new Map((data || []).filter(item => item.signedUrl).map(item => [item.path, item.signedUrl]));
+      } catch (error) {
+        console.warn('Unable to sign staff avatar URLs:', error.message);
+        return new Map();
+      }
     },
 
     async save(record, existing = null) {

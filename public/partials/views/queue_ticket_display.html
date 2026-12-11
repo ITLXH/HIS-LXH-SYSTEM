@@ -1,0 +1,43 @@
+<section id="view-queue_ticket_display" class="queue-tv" style="display: none;">
+  <header class="queue-page-header queue-tv-header">
+    <div class="queue-page-brand">
+      <img src="/luckxay-logo.jpg" alt="">
+      <span>Luckxay Hospital</span>
+    </div>
+    <h1>ຍິນດີຕ້ອນຮັບທຸກທ່ານທີ່ໂຮງໝໍຫຼັກໄຊ</h1>
+    <button type="button" class="queue-tv-fullscreen btn btn-outline-primary" data-queue-tv-fullscreen
+            aria-label="ສະແດງເຕັມຈໍ" title="ສະແດງເຕັມຈໍ" hidden>
+      <i class="fas fa-expand" aria-hidden="true"></i>
+    </button>
+    <a href="/queue-tickets" class="queue-tv-back btn btn-outline-primary"
+       aria-label="ກັບໜ້າຈັດການຄິວ" title="ກັບໜ້າຈັດການຄິວ">
+      <span aria-hidden="true">×</span>
+    </a>
+  </header>
+  <div class="queue-tv-layout">
+    <aside id="promoPanel" class="queue-tv-promo" aria-label="ສື່ໂຮງໝໍ">
+      <img id="promoPlaceholder" src="/luckxay-logo.jpg" alt="Luckxay Hospital">
+      <div id="promoMedia" hidden></div>
+    </aside>
+    <div class="queue-tv-board">
+      <table class="queue-tv-table">
+        <colgroup>
+          <col class="queue-tv-number-col">
+          <col class="queue-tv-hn-col">
+          <col>
+          <col class="queue-tv-room-col">
+        </colgroup>
+        <thead>
+          <tr>
+            <th scope="col">ເລກຄິວ</th>
+            <th scope="col">HN</th>
+            <th scope="col">ຊື່ນາມສະກຸນ</th>
+            <th scope="col">ເບີຫ້ອງກວດ</th>
+          </tr>
+        </thead>
+        <tbody data-queue-rows></tbody>
+      </table>
+      <p role="status" data-queue-status hidden></p>
+    </div>
+  </div>
+</section>

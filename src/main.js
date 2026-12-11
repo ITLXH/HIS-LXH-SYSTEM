@@ -5,6 +5,8 @@ import { loadPmcMedicineCatalogue } from './pmcMedicineCatalogue.js';
 import { createCatalogDraft, updateCatalogDraft, invalidCatalogDraftIndex, syncCatalogDraftValues } from './medicationDraftRows.js';
 import { defaultMedicationOptions, defaultMedicationDurations, medicationOptions, durationOptions, validMedicationMasterValue } from './medicationOrderOptions.js';
 import JsBarcode from 'jsbarcode';
+import { createOpdTicketBackend, mountOpdTicketWorkspace } from './opdTicketWorkspace.js';
+import './opdTicketWorkspace.css';
 import { dashboardServiceDepartmentsForVisit } from './dashboardServiceDepartments.js';
 import { installConnectedResults } from './connectedClinicalResults.js';
 import { installResultToasts } from './clinicalResultToasts.js';
@@ -164,7 +166,7 @@ const manpowerSupabaseBackend = createManpowerSupabaseBackend({
   historyTableName: dbTable('Manpower_History'),
   overviewsTableName: dbTable('Manpower_Shift_Overviews')
 });
-installStaffManagement({ escapeHtml: escapeHisHtml, backend: staffSupabaseBackend });
+installStaffManagement({ escapeHtml: escapeHisHtml, backend: staffSupabaseBackend, getCurrentUser: () => currentUser });
 installManpowerDashboard({
   escapeHtml: escapeHisHtml,
   staffBackend: staffSupabaseBackend,
@@ -2178,9 +2180,18 @@ window.refreshVisibleIpdLocalization = function () {
 };
 
 const APP_INTENDED_ROUTE_KEY = 'hisIntendedRoute';
+const opdTicketViews = ['queue_tickets', 'queue_ticket_display'];
+let stopOpdTicketWorkspace;
+
+function closeOpdTicketWorkspace() {
+  stopOpdTicketWorkspace?.();
+  stopOpdTicketWorkspace = undefined;
+}
 
 window.HIS_NAV_ROUTES = {
   dashboard: { view: 'dashboard', navId: 'dashboard', path: '/dashboard' },
+  queue_tickets: { view: 'queue_tickets', navId: 'queue_tickets', path: '/queue-tickets' },
+  queue_ticket_display: { view: 'queue_ticket_display', navId: 'queue_tickets', path: '/queue-tickets/tv' },
   report: { view: 'report', navId: 'report', path: '/report' },
   visit_history: { view: 'visit_history', navId: 'visit_history', path: '/visit_history' },
   triage: { view: 'triage', navId: 'triage', path: '/triage' },
@@ -2220,6 +2231,8 @@ window.HIS_NAV_ROUTES = {
 
 window.HIS_PATH_ROUTES = {
   '/dashboard': 'dashboard',
+  '/queue-tickets': 'queue_tickets',
+  '/queue-tickets/tv': 'queue_ticket_display',
   '/report': 'report',
   '/visit_history': 'visit_history',
   '/triage': 'triage',
@@ -3226,7 +3239,7 @@ async function loadPartials() {
   const fullViews = [
     'dashboard', 'report', 'visit_history', 'patients', 'offline_sticker', 'triage', 'opd', 'opd_test', 'opd_observation', 'opd_observation_list',
     'appointments', 'ipd_ward_bed', 'ipd_inpatient_list', 'ipd_chart', 'ipd_config', 'vaccines', 'vaccine_master', 'drugs',
-    'labs', 'services', 'locations', 'users', 'staff', 'manpower', 'printer_settings', 'orgs', 'settings_hub', 'settings', 'investigation_templates', 'activity_log', 'backup', 'public-queue'
+    'labs', 'services', 'locations', 'users', 'staff', 'manpower', 'printer_settings', 'orgs', 'settings_hub', 'settings', 'investigation_templates', 'activity_log', 'backup', 'public-queue', ...opdTicketViews
   ];
   const fullModals = [
     'patient-modal',
@@ -4008,6 +4021,8 @@ window.handleServiceSelectionChange = function () {
 };
 
 window.logout = async function () {
+  closeOpdTicketWorkspace();
+  window.teardownManpowerReads?.();
   window.clearClinicalNotificationPresentation();
   onlinePresence.stop();
   window.toggleLoading(true);
@@ -4030,6 +4045,8 @@ window.logout = async function () {
 };
 
 window.expireAuthSession = async function () {
+  closeOpdTicketWorkspace();
+  window.teardownManpowerReads?.();
   window.clearClinicalNotificationPresentation();
   currentUser = null;
   onlinePresence.stop();
@@ -4061,6 +4078,7 @@ window.toggleLoading = function (s) {
 // leave a cached staff profile or global patient toasts on the login screen.
 supabaseClient.auth.onAuthStateChange((event) => {
   if (event !== 'SIGNED_OUT') return;
+  closeOpdTicketWorkspace();
   currentUser = null;
   window.clearClinicalNotificationPresentation?.();
   window.clearAuthSession?.();
@@ -4285,6 +4303,7 @@ window.addEventListener('his-network-status', (event) => {
 
 window.canUserAccessView = function (view, perms) {
   if (!view) return false;
+  if (opdTicketViews.includes(view) && !currentUser) return false;
   const role = normalizeHisRole(currentUser?.role);
   if (role === 'admin') return true;
   const permissionList = Array.isArray(perms) ? perms : parseHisPagePermissions(perms ?? currentUser?.permissions);
@@ -4292,6 +4311,8 @@ window.canUserAccessView = function (view, perms) {
     .some(item => window.canUserAccessView(item, permissionList));
   const permissionMap = {
     opd_test: 'opd',
+    queue_tickets: 'opd',
+    queue_ticket_display: 'opd',
     opd_observation_list: 'opd_observation',
     ipd_chart: 'ipd_inpatient_list',
     printer_settings: 'settings',
@@ -4518,6 +4539,7 @@ window.invalidateViewCache = function (view) {
 window.loadView = function (v, options = {}) {
   let routeTarget = window.resolveHisRouteTarget ? window.resolveHisRouteTarget(v, options) : { view: v, navId: v, routeKey: v, path: `/${v}` };
   const requestedView = routeTarget.view;
+  if (opdTicketViews.includes(requestedView) && !currentUser) return;
   const localPreviewAllowed = !currentUser && (
     (requestedView === 'offline_sticker' && offlineStickerOnlyMode)
     ||
@@ -4562,6 +4584,11 @@ window.loadView = function (v, options = {}) {
     return;
   }
   v = routeTarget.view;
+  const queueTvFullscreen = v === 'queue_ticket_display' && window.location.pathname === routeTarget.path &&
+    new URLSearchParams(window.location.search).get('fullscreen') === '1';
+  closeOpdTicketWorkspace();
+  if (v === 'queue_ticket_display') window.clearClinicalNotificationPresentation();
+  if (v !== 'manpower') window.teardownManpowerReads?.();
   document.body.classList.toggle('opd-test-workspace-active', v === 'opd_test');
   const _runLoad = (fn) => {
     if (window.shouldLoadView(v, options)) {
@@ -4569,7 +4596,7 @@ window.loadView = function (v, options = {}) {
       window.markViewLoaded(v);
     }
   };
-  if (systemSettings.rememberLastModule && v && !['public-queue', 'ipd_chart'].includes(v)) {
+  if (systemSettings.rememberLastModule && v && !['public-queue', 'ipd_chart', 'queue_ticket_display'].includes(v)) {
     localStorage.setItem('his_last_selected_module', v);
   }
   window.updateHisBrowserRoute?.(routeTarget, options);
@@ -4598,6 +4625,7 @@ window.loadView = function (v, options = {}) {
 
   // Switch Views
   let views = ['dashboard', 'report', 'visit_history', 'patients', 'offline_sticker', 'settings_hub', 'settings', 'investigation_templates', 'staff', 'manpower', 'printer_settings', 'orgs', 'triage', 'opd', 'opd_test', 'opd_observation', 'opd_observation_list', 'users', 'services', 'locations', 'appointments', 'ipd_ward_bed', 'ipd_inpatient_list', 'ipd_chart', 'ipd_config', 'vaccines', 'vaccine_master', 'drugs', 'labs', 'activity_log', 'backup', 'public-queue'];
+  views.push(...opdTicketViews);
   views.forEach(n => {
     if (n === v) $('#view-' + n).show();
     else $('#view-' + n).hide();
@@ -4605,15 +4633,38 @@ window.loadView = function (v, options = {}) {
   window.applyHisRouteModeLabels?.(routeTarget);
 
   // Special handling for TV Display (Hide Navbars)
-  if (v === 'public-queue') {
+  if (v === 'public-queue' || v === 'queue_ticket_display') {
     $('#partial-navbar').hide();
     $('.main-sidebar').hide();
     $('.content-wrapper').css('margin-left', '0');
-    window.initPublicQueueView();
+    if (v === 'public-queue') window.initPublicQueueView();
   } else {
     $('#partial-navbar').show();
     $('.main-sidebar').show();
     $('.content-wrapper').css('margin-left', '');
+  }
+
+  if (opdTicketViews.includes(v)) {
+    const root = document.getElementById('view-' + v);
+    const user = currentUser;
+    if (root) {
+      stopOpdTicketWorkspace = mountOpdTicketWorkspace(root, {
+        backend: createOpdTicketBackend({
+          client: supabaseClient, visitsTable: dbTable('Visits'), patientsTable: dbTable('Patients')
+        }),
+        allowed: () => currentUser === user && window.canUserAccessView(v),
+        display: v === 'queue_ticket_display',
+        fullscreen: queueTvFullscreen,
+        confirmExclude: async () => (await Swal.fire({
+          icon: 'question',
+          title: 'ບໍ່ເຂົ້າຄິວກວດ?',
+          text: 'ລາຍການນີ້ຈະບໍ່ໄດ້ຮັບເລກຄິວ.',
+          showCancelButton: true,
+          cancelButtonText: 'ຍົກເລີກ',
+          confirmButtonText: 'ຢືນຢັນ'
+        })).isConfirmed
+      });
+    }
   }
 
   // Reset intervals
@@ -10236,6 +10287,7 @@ document.addEventListener('click', window.unlockOpdAudio, { once: false, passive
 document.addEventListener('keydown', window.unlockOpdAudio, { once: false, passive: true });
 
 window.playOpdNotificationSound = function () {
+  if (window.isOpdQueueTvDisplay()) return;
   try {
     const AudioCtx = window.AudioContext || window.webkitAudioContext;
     if (!AudioCtx) return;
@@ -10265,6 +10317,7 @@ window.playOpdNotificationSound = function () {
 };
 
 window.requestOpdNotificationPermission = function () {
+  if (window.isOpdQueueTvDisplay()) return;
   if (!('Notification' in window)) return;
   if (Notification.permission === 'default') {
     try { Notification.requestPermission(); } catch (e) {}
@@ -10288,7 +10341,12 @@ window.showOpdDesktopNotification = function (patientName, department) {
 // ============================================================
 // LIS completed-result notifications — administrators, triage nurses + doctors
 // ============================================================
+window.isOpdQueueTvDisplay = function () {
+  return window.parseProtectedRoute()?.view === 'queue_ticket_display' || $('#view-queue_ticket_display').is(':visible');
+};
+
 window.canShowClinicalNotifications = function () {
+  if (window.isOpdQueueTvDisplay()) return false;
   if (window.isLocalOpdTestPreview?.()) return true;
   return Boolean(currentUser)
     && validateHisAuthSessionRecord(window.readAuthSession()).valid

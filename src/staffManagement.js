@@ -210,8 +210,9 @@ function loadStaffPhotoImage(source) {
   });
 }
 
-export function installStaffManagement({ escapeHtml = value => String(value ?? ''), backend = null } = {}) {
+export function installStaffManagement({ escapeHtml = value => String(value ?? ''), backend = null, getCurrentUser = () => null } = {}) {
   const state = { records: [], initialized: false, mode: 'local' };
+  let loadGeneration = 0;
   const cropState = {
     image: null, source: '', preset: 'circle', zoom: 1, rotation: 0,
     offsetX: 0, offsetY: 0, dragging: false, pointerId: null,
@@ -230,8 +231,13 @@ export function installStaffManagement({ escapeHtml = value => String(value ?? '
     : `<span aria-hidden="true">${escapeHtml(initials(record.fullName))}</span>`;
 
   window.initStaffManagement = async function () {
+    const generation = ++loadGeneration;
+    const user = getCurrentUser();
+    const isCurrent = () => generation === loadGeneration && user === getCurrentUser();
     const useLocal = Boolean(window.isLocalStaffPreview?.()) || !backend;
     state.mode = useLocal ? 'local' : 'supabase';
+    state.initialized = false;
+    state.records = [];
     const grid = document.getElementById('staffDirectoryGrid');
     if (grid) grid.innerHTML = '<div class="staff-empty-state"><span class="spinner-border spinner-border-sm text-primary" role="status"></span><strong>ກຳລັງໂຫຼດຂໍ້ມູນພະນັກງານ...</strong></div>';
     const badge = document.getElementById('staffPersistenceBadge');
@@ -246,18 +252,27 @@ export function installStaffManagement({ escapeHtml = value => String(value ?? '
       ? '<i class="fas fa-info-circle"></i> Local test: ຂໍ້ມູນຈະເກັບໄວ້ໃນ browser ນີ້'
       : '<i class="fas fa-shield-alt"></i> ຂໍ້ມູນຈະບັນທຶກໃນ Supabase ຂອງ HIS';
     try {
-      state.records = useLocal ? readStaffRecords() : (await backend.load()).map(normalizeStaffRecord);
+      const records = useLocal ? readStaffRecords() : (await backend.load()).map(normalizeStaffRecord);
+      if (!isCurrent()) return;
+      state.records = records;
       state.initialized = true;
       window.renderStaffDirectory();
+      if (!useLocal && backend.loadPhotos) {
+        void backend.loadPhotos(records).then(photos => {
+          if (!isCurrent() || !photos.size) return;
+          for (const record of state.records) record.photoData ||= photos.get(record.photoPath) || '';
+          window.renderStaffDirectory();
+        });
+      }
     } catch (error) {
+      if (!isCurrent()) return;
       state.initialized = false;
-      if (grid) grid.innerHTML = `<div class="staff-empty-state staff-empty-state--error"><i class="fas fa-exclamation-triangle"></i><strong>ໂຫຼດຂໍ້ມູນບໍ່ສຳເລັດ</strong><span>${escapeHtml(error?.message || 'Unknown error')}</span></div>`;
-      await notify('ໂຫຼດຂໍ້ມູນບໍ່ສຳເລັດ', error?.message || 'ກະລຸນາກວດສອບ Supabase migration', 'error');
+      if (grid) grid.innerHTML = `<div class="staff-empty-state staff-empty-state--error" role="alert"><i class="fas fa-exclamation-triangle"></i><strong>ໂຫຼດຂໍ້ມູນບໍ່ສຳເລັດ</strong><span>${escapeHtml(error?.message || 'Unknown error')}</span><button type="button" class="btn btn-outline-primary" onclick="window.initStaffManagement()">ລອງໃໝ່</button></div>`;
     }
   };
 
   window.renderStaffDirectory = function () {
-    if (!state.initialized) state.records = readStaffRecords();
+    if (!state.initialized) return;
     const stats = calculateStaffStats(state.records);
     const setText = (id, value) => { const element = document.getElementById(id); if (element) element.textContent = String(value); };
     setText('staffTotalCount', stats.total);
