@@ -29,7 +29,8 @@ assert.match(settings, /<option value="ServiceDepartment">8 ພະແນກບ�
 assert.match(main, /\['Department', 'ServiceDepartment'/);
 assert.match(main, /key: 'ServiceDepartment', label: '8 ພະແນກບໍລິການ\/Department service'/);
 assert.match(main, /masterDataStore\.ServiceDepartment\?\.length/);
-assert.match(main, /\.insert\(\{ Category: c, Value: v \}\)/);
+assert.match(main, /\.map\(value => \(\{ Category: c, Value: value \}\)\)/);
+assert.match(main, /if \(missingRows\.length\) \{\s+const \{ error: insertError \} = await supabaseClient\.from\(dbTable\('MasterData'\)\)\.insert\(missingRows\)/);
 assert.match(main, /\.update\(\{ Value: newVal \}\)\.eq\('ID', id\)/);
 assert.match(main, /deleteRecordsWithRecovery\('MasterData',\s*\{ ID: id \},\s*'Settings'/);
 assert.match(dashboard, /8 ພະແນກບໍລິການ\/Department service/);

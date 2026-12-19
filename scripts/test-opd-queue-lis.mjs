@@ -1,0 +1,37 @@
+import assert from 'node:assert/strict';
+import { matchQueuePdfs, readQueuePdfs } from '../src/opdQueueLis.js';
+import { buildOpdQueueOrderSummary } from '../src/opdTestPersistence.js';
+
+const items = [{name:'CBC',lisOrderId:'A'}, {name:'Test',localOrderId:'B'}];
+const visit = {patientId:'P1',dateInput:'2026-01-02',labOrdersStr:JSON.stringify(items)};
+const orders = [{order_id:'A',patient_id:'P1',order_datetime:visit.dateInput}];
+const file = {order_id:'A',storage_path:'A/test.pdf'};
+const day = x => x;
+const match = (v, list, files) => matchQueuePdfs(v,list,orders,files,day);
+const matched = match(visit,items,[file,file]);
+assert.equal(matched.linked.length,1);
+assert.deepEqual(buildOpdQueueOrderSummary({labOrders:matched.updated}).lab,{ready:1,count:2,state:'progress'});
+assert.equal(items[0].resultStatus,undefined);
+assert.equal(match(visit,[items[1]],[file]).linked.length,0);
+assert.equal(match(visit,[],[file]).patient.length,1);
+assert.equal(match({...visit,dateInput:'2026-01-03'},[],[file]).patient.length,0);
+assert.equal(match({...visit,patientId:'P2'},items,[file]).linked.length,0);
+assert.equal(match(visit,items,[{...file,storage_path:'B/test.pdf'}]).linked.length,0);
+let observed;
+const results = await readQueuePdfs([visit], async p => p.table==='lis_one_test_orders'? orders:[file],day,JSON.parse,ids=>observed=ids);
+assert.deepEqual(observed,['A']);
+assert.equal(results[0].linked.length,1);
+const first = {...visit,visitId:'V1'};
+const second = {...visit,visitId:'V2',labOrdersStr:'[]'};
+const page = (visible,queue) => readQueuePdfs(visible,async p =>
+  p.table==='lis_one_test_orders'?orders:[file],day,JSON.parse,()=>{},queue);
+const pair = await page([second,first],[first,second]);
+assert.equal(pair[1].linked.length,1);
+assert.equal(pair[0].patient.length,0);
+assert.equal((await page([second],[first,second]))[0].patient.length,0);
+assert.equal((await page([second],[{...first,labOrdersStr:'[]'},second]))[0].patient.length,0);
+assert.equal((await page([first],[first,{...second,labOrdersStr:visit.labOrdersStr}]))[0].linked.length,0);
+assert.equal((await page([second],[second]))[0].patient.length,1);
+assert.equal(matchQueuePdfs(first,items,[{...orders[0],visit_id:'V2'}],[file],day).linked.length,0);
+await assert.rejects(readQueuePdfs([first],async()=>{throw Error('offline')},day,JSON.parse),/offline/);
+console.log('Queue LIS PDF matching passed');

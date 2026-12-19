@@ -1,4 +1,4 @@
-<div id="view-visit_history" style="display:none;">
+<div class="clinical-list" id="view-visit_history" style="display:none;">
   <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2 pb-2" style="border-bottom:2px solid var(--border-color);">
     <div>
       <h4 class="fw-bold m-0 text-dark"><i class="fas fa-history text-info me-2"></i>ປະຫວັດການກວດ</h4>
@@ -19,7 +19,7 @@
         <input type="date" id="visitEndDate" class="form-control" onchange="window.fetchVisitHistoryData()">
       </div>
       <div class="input-group input-group-sm" style="width:220px;">
-        <input type="text" id="visitSearchInput" class="form-control" placeholder="🔍 ຄົ້ນຫາ ຊື່, LXH..." onkeyup="window.searchVisitHistoryTable()">
+        <input type="text" id="visitSearchInput" class="form-control" placeholder="ຄົ້ນຫາ ຊື່, LXH..." oninput="window.searchVisitHistoryTable()">
       </div>
       <button class="btn btn-sm btn-success fw-bold shadow-sm" onclick="window.exportVisitHistoryExcel()"><i class="fas fa-file-excel me-1"></i>Excel</button>
       <button class="btn btn-sm btn-danger fw-bold shadow-sm" onclick="window.exportVisitHistoryPDF()"><i class="fas fa-file-pdf me-1"></i>PDF</button>
@@ -32,16 +32,12 @@
         <table id="visitHistoryTable" class="table table-hover w-100 align-middle mb-0" style="font-size:13px;">
           <thead class="bg-light">
             <tr>
-              <th style="min-width:85px;padding:8px 12px;">ວັນທີ</th>
-              <th style="min-width:55px;padding:8px 12px;">ເວລາ</th>
-              <th style="min-width:100px;padding:8px 12px;">LXH</th>
-              <th>ຄຳນຳໜ້າ</th><th style="min-width:150px;padding:8px 12px;">ຊື່ ແລະ ນາມສະກຸນ</th>
-              <th style="min-width:45px;padding:8px 12px;">ເພດ</th>
-              <th style="min-width:45px;padding:8px 12px;">ອາຍຸ</th><th>ວັນເດືອນປີເກີດ</th>
-              <th style="min-width:120px;padding:8px 12px;">ຈຳນວນຄັ້ງມາກວດ</th>
-              <th style="min-width:140px;padding:8px 12px;">ປະກັນໄພ/ອົງກອນ</th>
-              <th style="min-width:110px;padding:8px 12px;">ພະແນກຫຼ້າສຸດ</th>
-              <th class="text-center" style="min-width:150px;padding:8px 12px;">ປະຫວັດເກົ່າ</th>
+              <th>ວັນທີ ແລະ ເວລາ</th>
+              <th>ຄຳນຳໜ້າ</th><th>ຊື່ ແລະ ນາມສະກຸນ</th><th>ເພດ</th><th>ອາຍຸ</th><th>ວັນເດືອນປີເກີດ</th>
+              <th>ຈຳນວນຄັ້ງມາກວດ</th>
+              <th>ປະກັນໄພ/ອົງກອນ</th>
+              <th>ພະແນກຫຼ້າສຸດ</th>
+              <th class="text-center">ປະຫວັດເກົ່າ</th>
             </tr>
           </thead>
           <tbody></tbody>

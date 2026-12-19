@@ -63,6 +63,10 @@ const resolveQueueItemState = (item, kind) => {
         : (item?.resultStatus || item?.risStatus || item?.status)
   );
   if (OPD_QUEUE_ERROR_STATUSES.has(status)) return 'error';
+  if (kind === 'medication') {
+    if (status === 'dispensed' || (item.dispensedAt && Number.isFinite(Date.parse(item.dispensedAt)))) return 'ready';
+    return OPD_QUEUE_PROGRESS_STATUSES.has(status) ? 'progress' : 'pending';
+  }
   if (hasQueueResult(item) || OPD_QUEUE_READY_STATUSES.has(status)) return 'ready';
   if (OPD_QUEUE_PROGRESS_STATUSES.has(status)) return 'progress';
   return 'pending';
@@ -77,40 +81,36 @@ const summarizeQueueItems = (items, kind) => {
     else if (states.some(value => value === 'ready' || value === 'progress')) state = 'progress';
     else state = 'pending';
   }
-  return { count: items.length, state };
+  return { count: items.length, ready: states.filter(s => s === 'ready').length, state };
 };
 
 export function buildOpdQueueOrderSummary(row = {}) {
-  let investigations = parseOpdQueueStoredList(
-    row.labOrdersStr ?? row.labOrders ?? row.Lab_Orders_JSON
-  );
-  let medications = parseOpdQueueStoredList(
-    row.prescriptionStr ?? row.medications ?? row.Prescription_JSON
-  );
-
-  if ((!investigations.length || !medications.length) && row.clinicalNoteJson) {
+  const parse = value => {
+    if (value == null || value === '') return [];
     try {
-      const note = typeof row.clinicalNoteJson === 'string'
-        ? JSON.parse(row.clinicalNoteJson)
-        : row.clinicalNoteJson;
-      if (!investigations.length) investigations = parseOpdQueueStoredList(note?.orders);
-      if (!medications.length) medications = parseOpdQueueStoredList(note?.medications);
-    } catch (error) {
-      // Legacy clinical notes are optional; malformed JSON must not break the queue.
-    }
-  }
+      const list = typeof value === 'string' ? JSON.parse(value) : value;
+      return Array.isArray(list) && list.every(item => item && ['string','object'].includes(typeof item)) ? list : null;
+    } catch { return null; }
+  };
+  const unavailable = { count: 0, ready: 0, state: 'error' };
+  let note = {};
+  try {
+    if (row.clinicalNoteJson) note = typeof row.clinicalNoteJson === 'string' ? JSON.parse(row.clinicalNoteJson) : row.clinicalNoteJson;
+  } catch { note = { orders: false, medications: false }; }
+  const investigations = parse(row.labOrdersStr ?? row.labOrders ?? row.Lab_Orders_JSON ?? note?.orders);
+  const medications = parse(row.prescriptionStr ?? row.medications ?? row.Prescription_JSON ?? note?.medications);
 
   const grouped = { lab: [], ultrasound: [], xray: [] };
-  investigations.forEach(item => {
+  investigations?.forEach(item => {
     const normalized = item && typeof item === 'object' ? item : { name: clean(item) };
     grouped[resolveOpdTestInvestigationType(normalized)].push(normalized);
   });
 
   return {
-    lab: summarizeQueueItems(grouped.lab, 'lab'),
-    ultrasound: summarizeQueueItems(grouped.ultrasound, 'ultrasound'),
-    xray: summarizeQueueItems(grouped.xray, 'xray'),
-    medication: summarizeQueueItems(
+    lab: !investigations ? unavailable : summarizeQueueItems(grouped.lab, 'lab'),
+    ultrasound: !investigations ? unavailable : summarizeQueueItems(grouped.ultrasound, 'ultrasound'),
+    xray: !investigations ? unavailable : summarizeQueueItems(grouped.xray, 'xray'),
+    medication: !medications ? unavailable : summarizeQueueItems(
       medications.map(item => item && typeof item === 'object' ? item : { name: clean(item) }),
       'medication'
     )

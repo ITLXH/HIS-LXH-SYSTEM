@@ -95,16 +95,16 @@ const queueOrderSummary = buildOpdQueueOrderSummary({
   ])
 });
 assert.deepEqual(queueOrderSummary, {
-  lab: { count: 2, state: 'progress' },
-  ultrasound: { count: 1, state: 'progress' },
-  xray: { count: 1, state: 'pending' },
-  medication: { count: 1, state: 'ready' }
+  lab: { count: 2, ready: 1, state: 'progress' },
+  ultrasound: { count: 1, ready: 0, state: 'progress' },
+  xray: { count: 1, ready: 0, state: 'pending' },
+  medication: { count: 1, ready: 1, state: 'ready' }
 });
 assert.deepEqual(buildOpdQueueOrderSummary({ labOrdersStr: '{invalid json' }), {
-  lab: { count: 0, state: 'none' },
-  ultrasound: { count: 0, state: 'none' },
-  xray: { count: 0, state: 'none' },
-  medication: { count: 0, state: 'none' }
+  lab: { count: 0, ready: 0, state: 'error' },
+  ultrasound: { count: 0, ready: 0, state: 'error' },
+  xray: { count: 0, ready: 0, state: 'error' },
+  medication: { count: 0, ready: 0, state: 'none' }
 });
 
 const sameBatch = normalizeOpdTestOrders([
@@ -182,19 +182,19 @@ const [opdViewSource, opdTestViewSource, mainSource] = await Promise.all([
 ]);
 assert.match(opdViewSource, /ແພດຜູ້ກວດ/);
 assert.match(opdViewSource, /ປະກັນ \/ ອົງກອນ/);
-assert.match(opdViewSource, /<th>ຄຳນຳໜ້າ<\/th>/);
-assert.match(opdViewSource, /<th>ອາຍຸ<\/th>/);
-assert.match(opdViewSource, /<th>ເພດ<\/th>/);
+assert.ok(mainSource.includes('[r.title, r.patientName]'));
+assert.ok(opdViewSource.includes('<th>ເພດ / ອາຍຸ</th>'));
+assert.equal(opdViewSource.match(/<th[ >]/g).length,23);
 assert.doesNotMatch(opdViewSource, /<th>ຄຳສັ່ງ \/ Order<\/th>/);
 assert.match(opdViewSource, /<th>ສະຖານະ<\/th>/);
 assert.match(mainSource, /Insurance_Company, Insurance_Code/);
 assert.match(mainSource, /ຍັງບໍ່ກຳນົດ/);
-assert.match(mainSource, /colspan="11"/);
+assert.match(mainSource, /colspan="23"/);
 assert.match(mainSource, /formatOpdQueueGender/);
 assert.match(mainSource, /renderOpdQueueOrderBadges/);
 assert.match(mainSource, /openOpdQueueOrderWorkspace/);
 assert.match(mainSource, /class="opd-queue-status-cell"/);
-assert.match(mainSource, /aria-label="ສະຖານະຄຳສັ່ງ"/);
+assert.match(mainSource, /aria-label="ຄຳສັ່ງ"/);
 assert.match(opdTestViewSource, /opdTestAssignDoctor\(this\.value\)/);
 assert.match(mainSource, /update\(\{ Doctor_Name: doctorName \}\)/);
 assert.match(mainSource, /data-opd-doctor/);

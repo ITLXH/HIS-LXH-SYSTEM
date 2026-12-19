@@ -1,3 +1,5 @@
+import { readQueuePdfs } from './opdQueueLis.js';
+import { watchVisitResults, paintServiceCounts } from './opdVisitResults.js';
 import { readPatientScopedRows } from './clinicalReads.js';
 import { installNativePrescriptionSubmit, prepareNativeLines, formatNativeLineError } from './nativePrescriptionSubmit.js';
 import { medicationDirectionOptions } from './medicationDirections.js';
@@ -5976,34 +5978,33 @@ window.renderPipeline = function (stage, visit) {
     { icon: 'fa-clipboard-list', label: 'ຊັກປະຫວັດ' },
     { icon: 'fa-stethoscope', label: 'ຫ້ອງກວດ' },
     { icon: 'fa-flask', label: 'ຖ້າຜົນ' },
-    { icon: outcome.icon, label: outcome.label, finalColor: outcome.color },
+    { icon: outcome.icon, label: outcome.label },
   ];
-  let h = '<div style="display:flex;align-items:center;padding:4px 0">';
-  steps.forEach((s, i) => {
-    const done = i + 1 < stage;
-    const active = i + 1 === stage;
-    const isFinal = i === steps.length - 1;
-    const finalReached = isFinal && stage >= steps.length;
-    let bg, tc, lc;
-    if (finalReached && s.finalColor) {
-      bg = s.finalColor; tc = '#fff'; lc = s.finalColor;
-    } else if (done) { bg = '#1B6BB0'; tc = '#fff'; lc = '#115892'; }
-    else if (active) { bg = '#DD1F26'; tc = '#fff'; lc = '#115892'; }
-    else { bg = '#e2e8f0'; tc = '#94a3b8'; lc = '#94a3b8'; }
-    if (i > 0) {
-      const cc = i < stage - 1 ? '#1B6BB0' : (finalReached ? bg : '#e2e8f0');
-      h += `<div style="flex:1;height:3px;background:${cc};margin-bottom:20px;min-width:6px"></div>`;
-    }
-    h += `<div style="text-align:center;flex-shrink:0">
-      <div style="width:30px;height:30px;border-radius:50%;background:${bg};color:${tc};display:flex;align-items:center;justify-content:center;margin:0 auto;font-size:11px;box-shadow:0 2px 5px rgba(0,0,0,.15)${active ? ';outline:3px solid ' + bg + '44' : ''}">
-        <i class="fas ${s.icon}"></i>
-      </div>
-      <div style="font-size:8.5px;color:${lc};font-weight:700;margin-top:3px;white-space:nowrap">${s.label}</div>
-    </div>`;
-  });
-  h += '</div>';
-  return h;
+  return '<div class="queue-steps">' + steps.map((step, index) => {
+    const state = index + 1 === stage ? 'current' : index < stage ? 'done' : 'waiting';
+    return `<span class="${state}" ${state === 'current' ? 'aria-current="step"' : ''}><i class="fas ${step.icon}" aria-hidden="true"></i> ${escapeHisHtml(step.label)}</span>`;
+  }).join('') + '</div>';
 };
+
+
+function summaryCells(row, status = '') {
+  const text = value => escapeHisHtml(String(value ?? ''));
+  return `<td class="text-nowrap" data-order="${text(row._sortDate || row.Registration_Date)}">${text(row.date)} ${text(row.time)}</td>
+    <td>${text(row.title)}</td>
+    <td data-order="${text(row.name)}"><strong>${text(row.name)}</strong> ${status}
+      <div class="clinical-meta">${text(row.id)}</div></td>
+    <td>${text(row.gender)}</td>
+    <td class="text-nowrap" data-order="${-Date.parse(row.birthDate) || 0}">${text(row.age)}</td>
+    <td class="text-nowrap" data-order="${text(row.birthDate)}">${text(patientBirthLabel(row.birthDate))}</td>`;
+}
+
+function summaryGrid(searchId) {
+  return {
+    autoWidth: false, pageLength: 20, lengthMenu: [10, 20, 30, 50],
+    dom: '<"clinical-scroll"t><"clinical-footer"ilp>',
+    search: { search: document.getElementById(searchId)?.value || '' }
+  };
+}
 
 window.buildPatientVisitSummaryData = async function (sDate, eDate) {
   const visitRange = window.getLocalDateRangeIsoBounds(sDate, eDate);
@@ -6146,7 +6147,7 @@ window.renderReportPage = function (res) {
 
   if (!res || res.length === 0) {
     $('#reportTable tbody').empty();
-    $('#reportTable').DataTable({ language: { emptyTable: "ບໍ່ມີຂໍ້ມູນໃນຊ່ວງວັນທີນີ້", search: "ຄົ້ນຫາ:" } });
+    $('#reportTable').DataTable({ ...summaryGrid('repSearchInput'), language: { emptyTable: "ບໍ່ມີຂໍ້ມູນໃນຊ່ວງວັນທີນີ້", search: "ຄົ້ນຫາ:" } });
     return;
   }
 
@@ -6162,15 +6163,7 @@ window.renderReportPage = function (res) {
     const departmentBadge = `<span class="badge bg-light text-dark border px-2 py-1">${r.department || 'OPD'}</span>`;
     const act = `<button class="btn btn-sm btn-outline-primary shadow-sm" onclick="window.viewReportDetail(${i})"><i class="fas fa-eye me-1"></i>ເບິ່ງ</button>`;
     h += `<tr>
-      <td data-order="${r.Registration_Date || ''}">${r.date}</td>
-      <td>${r.time}</td>
-      <td class="text-primary fw-bold" style="font-size:12px">${r.id}</td>
-      <td>${escapeHisHtml(r.title)}</td>
-      <td class="fw-bold">${escapeHisHtml(r.name)}</td>
-      <td>${r.gender}</td>
-      <td>${r.age}</td>
-      <td data-order="${escapeHisHtml(r.birthDate)}">${escapeHisHtml(patientBirthLabel(r.birthDate))}</td>
-      <td>${patientStatus}</td>
+      ${summaryCells(r, patientStatus)}
       <td>${departmentBadge}</td>
       <td style="min-width:300px;padding:6px 8px">${pipeline}</td>
       <td class="text-center">${act}</td>
@@ -6178,10 +6171,9 @@ window.renderReportPage = function (res) {
   });
 
   $('#reportTable tbody').html(h);
-  $('#reportTable').DataTable({
-    pageLength: 15,
+  $('#reportTable').DataTable({ ...summaryGrid('repSearchInput'),
     order: [[0, 'desc']],
-    columnDefs: [{ orderable: false, targets: [10, 11] }],
+    columnDefs: [{ orderable: false, targets: [7, 8] }],
     language: {
       search: "ຄົ້ນຫາ:", lengthMenu: "ສະແດງ _MENU_",
       info: "ສະແດງ _START_ ຫາ _END_ ຈາກ _TOTAL_ ລາຍການ",
@@ -6359,7 +6351,7 @@ window.renderVisitHistoryPage = function (rows) {
 
   if (!currentVisitHistoryData || currentVisitHistoryData.length === 0) {
     $('#visitHistoryTable tbody').empty();
-    $('#visitHistoryTable').DataTable({
+    $('#visitHistoryTable').DataTable({ ...summaryGrid('visitSearchInput'),
       language: { emptyTable: 'ບໍ່ມີປະຫວັດການກວດໃນຊ່ວງວັນທີນີ້', search: 'ຄົ້ນຫາ:' }
     });
     return;
@@ -6370,17 +6362,10 @@ window.renderVisitHistoryPage = function (rows) {
     const visitCountBadge = window.renderVisitCountBadge(row.visitCount);
     const insuranceBadge = window.renderInsuranceOrgBadge(row);
     const departmentBadge = `<span class="badge bg-light text-dark border px-2 py-1">${row.department || row.type || 'OPD'}</span>`;
-    const actionBtn = `<button class="btn btn-sm btn-outline-info shadow-sm patient-history-button" onclick="window.showPatientTimeline('${row.id}')" title="ປະຫວັດການກວດ ${row.visitCount || 0} ຄັ້ງ"><i class="fas fa-history me-1"></i>ເບິ່ງປະຫວັດ<span class="patient-history-count">${row.visitCount || 0}</span></button>`;
+    const actionBtn = `<button class="btn btn-sm btn-outline-info shadow-sm patient-history-button" onclick="window.showPatientTimeline('${row.id}')" title="ປະຫວັດການກວດ ${row.visitCount || 0} ຄັ້ງ"><i class="fas fa-history me-1"></i>ເບິ່ງປະຫວັດ</button>`;
 
     html += `<tr data-row-index="${index}">
-      <td data-order="${row._sortDate || ''}">${row.date}</td>
-      <td>${row.time}</td>
-      <td class="text-primary fw-bold" style="font-size:12px">${row.id}</td>
-      <td>${escapeHisHtml(row.title)}</td>
-      <td class="fw-bold">${escapeHisHtml(row.name)}</td>
-      <td>${row.gender}</td>
-      <td>${row.age}</td>
-      <td data-order="${escapeHisHtml(row.birthDate)}">${escapeHisHtml(patientBirthLabel(row.birthDate))}</td>
+      ${summaryCells(row)}
       <td>${visitCountBadge}</td>
       <td>${insuranceBadge}</td>
       <td>${departmentBadge}</td>
@@ -6389,10 +6374,9 @@ window.renderVisitHistoryPage = function (rows) {
   });
 
   $('#visitHistoryTable tbody').html(html);
-  $('#visitHistoryTable').DataTable({
-    pageLength: 15,
+  $('#visitHistoryTable').DataTable({ ...summaryGrid('visitSearchInput'),
     order: [[0, 'desc']],
-    columnDefs: [{ orderable: false, targets: [11] }],
+    columnDefs: [{ orderable: false, targets: [9] }],
     language: {
       search: 'ຄົ້ນຫາ:',
       lengthMenu: 'ສະແດງ _MENU_',
@@ -7050,8 +7034,9 @@ window.initPatientTable = function () {
     serverSide: true,
     pagingType: 'simple',
     searchDelay: 350,
-    pageLength: 10,
-    lengthMenu: [[10, 25, 50], [10, 25, 50]],
+    pageLength: 20, lengthMenu: [10, 20, 25, 50],
+    dom: 'rf<"clinical-scroll"t><"clinical-footer"ilp>',
+    autoWidth: false,
     order: [[2, 'desc']],
     ajax: async function (request, callback) {
       const sequence = ++registrySequence;
@@ -7134,8 +7119,8 @@ window.initPatientTable = function () {
       }
     },
     columns: [
-      { data: 'Registration_Date', render: data => `<span class="text-muted small">${displayText(data)}</span>` },
-      { data: 'Time', render: data => `<span class="text-muted small">${displayText(data)}</span>` },
+      { data: 'Registration_Date', render: (date, type, row) => type === 'display' ? `<span class="text-nowrap">${displayText(date)} ${displayText(row.Time)}</span>` : date },
+      { data: 'Time', visible: false, render: data => `<span class="text-muted small">${displayText(data)}</span>` },
       { data: 'Patient_ID', render: data => `<span class="text-primary fw-bold">${displayText(data)}</span>` },
       { data: 'Old_Patient_ID', render: data => `<span class="text-muted fw-bold small">${displayText(window.normalizePatientCode(data || ''))}</span>` },
       { data: 'Title', defaultContent: '', render: value => displayText(value?.trim() || '—') },
@@ -7151,21 +7136,27 @@ window.initPatientTable = function () {
         data: null,
         orderable: false,
         searchable: false,
-        render: function (_data, _type, row) {
+        render: function (_data, _type, row, meta) {
           const patientId = String(row.Patient_ID || '');
           const patientName = `${row.First_Name || ''} ${row.Last_Name || ''}`.trim();
           const encodedId = jsArg(patientId);
           const encodedName = jsArg(patientName);
           const visitCount = Number(row.__visitCount || 0);
           const historyTitle = escapeHisHtml(`ປະຫວັດການກວດ ${visitCount} ຄັ້ງ`);
-          let actions = `<div class="d-flex gap-1 flex-nowrap justify-content-center">`;
-          actions += `<button class="btn btn-sm btn-outline-info shadow-sm fw-bold btn-timeline patient-history-button" data-pid="${escapeHisHtml(patientId)}" title="${historyTitle}" aria-label="${historyTitle}"><i class="fas fa-history"></i><span class="patient-history-count">${visitCount}</span></button>`;
+          let actions = `<div class="clinical-actions d-flex flex-nowrap justify-content-center">`;
           if (window.can('patients', 'view')) actions += `<button class="btn btn-sm btn-info text-white shadow-sm fw-bold" title="${escapeHisHtml(window.t('patients.viewDetails'))}" onclick="window.viewPatientDetail(decodeURIComponent('${encodedId}'))"><i class="fas fa-eye me-1"></i>${escapeHisHtml(window.t('patients.view'))}</button>`;
-          if (window.can('patients', 'print_qr')) actions += `<button class="btn btn-sm btn-dark text-white shadow-sm btn-print-qr" title="ພິມ Sticker" onclick="window.printQRCard(decodeURIComponent('${encodedId}'))"><i class="fas fa-qrcode"></i></button>`;
-          if (window.can('patients', 'triage')) actions += `<button class="btn btn-sm btn-warning text-dark shadow-sm fw-bold" onclick="window.sendToTriageFlow(decodeURIComponent('${encodedId}'), decodeURIComponent('${encodedName}'))"><i class="fas fa-share me-1"></i>Triage</button>`;
-          actions += `<button class="btn btn-sm btn-outline-secondary shadow-sm" title="ພິມໜ້າປົກ OPD ຫຼື IPD" onclick="window.printCoverChooser(decodeURIComponent('${encodedId}'))"><i class="fas fa-file-alt me-1"></i>ໜ້າປົກ</button>`;
           if (window.can('patients', 'edit')) actions += `<button class="btn btn-sm btn-primary shadow-sm" title="${escapeHisHtml(window.t('patients.edit'))}" onclick="window.editPatient(decodeURIComponent('${encodedId}'))"><i class="fas fa-edit"></i></button>`;
-          if (window.can('patients', 'delete')) actions += `<button class="btn btn-sm btn-danger shadow-sm" title="${escapeHisHtml(window.t('patients.delete'))}" onclick="window.delPatient(decodeURIComponent('${encodedId}'))"><i class="fas fa-trash"></i></button>`;
+          if (window.can('patients', 'triage')) actions += `<button class="btn btn-sm btn-warning text-dark shadow-sm fw-bold" onclick="window.sendToTriageFlow(decodeURIComponent('${encodedId}'), decodeURIComponent('${encodedName}'))"><i class="fas fa-share me-1"></i>Triage</button>`;
+          actions += `<button class="btn btn-sm btn-outline-info shadow-sm fw-bold btn-timeline patient-history-button" data-pid="${escapeHisHtml(patientId)}" title="${historyTitle}" aria-label="${historyTitle}"><i class="fas fa-history"></i><span class="patient-history-count">${visitCount}</span></button>`;
+          actions += `<button class="btn btn-sm btn-outline-secondary shadow-sm" title="ພິມໜ້າປົກ OPD ຫຼື IPD" onclick="window.printCoverChooser(decodeURIComponent('${encodedId}'))"><i class="fas fa-file-alt me-1"></i>ໜ້າປົກ</button>`;
+          if (window.can('patients', 'print_qr')) actions += `<button class="btn btn-sm btn-dark text-white shadow-sm btn-print-qr" title="ພິມ Sticker" onclick="window.printQRCard(decodeURIComponent('${encodedId}'))"><i class="fas fa-qrcode"></i></button>`;
+          if (window.can('patients', 'delete')) {
+            const menuId = 'registry-more-' + meta.row;
+            actions += `<button type="button" class="btn" popovertarget="${menuId}" aria-label="ອື່ນໆ ${escapeHisHtml(patientName)}"><i class="fas fa-ellipsis-h"></i></button>
+              <div popover class="registry-menu" id="${menuId}">
+                <button type="button" class="btn btn-danger" onclick="this.parentElement.hidePopover();window.delPatient(decodeURIComponent('${encodedId}'))"><i class="fas fa-trash"></i> ${escapeHisHtml(window.t('patients.delete'))}</button>
+              </div>`;
+          }
           return actions + '</div>';
         }
       }
@@ -8619,7 +8610,7 @@ window.loadTriageQueue = async function () {
   let sDate = $('#triageStartDate').val();
   let eDate = $('#triageEndDate').val();
   if ($.fn.DataTable.isDataTable('#triageTable')) $('#triageTable').DataTable().destroy();
-  $('#triageTableBody').html(window.getHospitalTableLoadingRow(8));
+  $('#triageTableBody').html(window.getHospitalTableLoadingRow(9));
   const q = await window._fetchTriageQueue(sDate, eDate);
   currentTriageData = q || [];
   if ($.fn.DataTable.isDataTable('#triageTable')) $('#triageTable').DataTable().destroy();
@@ -8648,31 +8639,44 @@ window.loadTriageQueue = async function () {
       if (r.status === 'Triage' || isCalling) {
         btnHtml += `<button class="btn btn-sm btn-danger fw-bold shadow-sm triage-action-btn triage-action-btn--clinical" onclick="window.openTriage(${i})" title="ວັດແທກ"><i class="fas fa-stethoscope me-1"></i>ວັດແທກ</button>`;
       } else {
-        btnHtml += `<button class="btn btn-sm btn-primary shadow-sm triage-action-btn triage-action-btn--icon" onclick="window.openTriage(${i})" title="ແກ້ໄຂ" aria-label="ແກ້ໄຂ"><i class="fas fa-edit"></i></button>`;
+        btnHtml += `<button class="btn btn-sm btn-primary shadow-sm triage-action-btn triage-action-btn--icon" onclick="window.openTriage(${i})" title="ແກ້ໄຂ" aria-label="ແກ້ໄຂ"><i class="fas fa-edit"></i> ແກ້ໄຂ</button>`;
       }
-      // Add Call Button
-      btnHtml += `<button class="btn btn-sm btn-dark shadow-sm triage-action-btn triage-action-btn--icon" onclick="window.triggerTriagePublicCall(${i})" title="ເອີ້ນຄິວ" aria-label="ເອີ້ນຄິວ"><i class="fas fa-volume-up"></i></button>`;
-      
-      btnHtml += `<button class="btn btn-sm btn-outline-info shadow-sm btn-timeline patient-history-button triage-action-btn triage-action-btn--icon" data-pid="${escapeHisHtml(r.patientId)}" title="${historyTitle}" aria-label="${historyTitle}"><i class="fas fa-history"></i><span class="patient-history-count">${visitCount}</span></button>
-                         <button class="btn btn-sm btn-outline-danger shadow-sm triage-action-btn triage-action-btn--icon" onclick="window.deleteTriageVisitAt(${i})" title="ລຶບ" aria-label="ລຶບ"><i class="fas fa-trash"></i></button>
-                         <button class="btn btn-sm btn-secondary text-white shadow-sm triage-action-btn triage-action-btn--icon" onclick="window.printOPDCard('triage', ${i})" title="ພິມໃບ OPD" aria-label="ພິມໃບ OPD"><i class="fas fa-file-medical"></i></button>`;
+      const historyHtml = `<button class="btn btn-sm btn-outline-info shadow-sm btn-timeline patient-history-button triage-action-btn triage-action-btn--icon" data-pid="${escapeHisHtml(r.patientId)}" title="${historyTitle}" aria-label="${historyTitle}"><i class="fas fa-history"></i><span class="patient-history-count">${visitCount}</span></button>`;
+      let printHtml = `<button class="btn btn-sm btn-secondary text-white shadow-sm triage-action-btn triage-action-btn--icon" onclick="window.printOPDCard('triage', ${i})" title="ພິມໃບ OPD" aria-label="ພິມໃບ OPD"><i class="fas fa-file-medical"></i></button>`;
       if (window.can('patients', 'print_qr')) {
-        btnHtml += `<button class="btn btn-sm btn-dark text-white shadow-sm triage-action-btn triage-action-btn--icon" onclick="window.printTriageQrAt(${i})" title="ພິມ Sticker" aria-label="ພິມ Sticker"><i class="fas fa-qrcode"></i></button>`;
+        printHtml += `<button class="btn btn-sm btn-dark text-white shadow-sm triage-action-btn triage-action-btn--icon" onclick="window.printTriageQrAt(${i})" title="ພິມ Sticker" aria-label="ພິມ Sticker"><i class="fas fa-qrcode"></i></button>`;
       }
+      const sortTime = r.date.split('/').reverse().join('-') + ' ' + r.time;
       h += `<tr class="${isCalling ? 'table-danger' : ''}">
-                    <td class="text-muted">${escapeHisHtml(r.date)}</td>
-                    <td class="fw-bold">${escapeHisHtml(r.time)}</td>
-                    <td><div class="fw-bold text-primary">${escapeHisHtml(r.patientName)} ${nb}</div><div class="small"><span class="fw-bold text-dark">${escapeHisHtml(r.patientId)}</span>${r.oldId ? ` <span class="text-muted">(ເກົ່າ: ${escapeHisHtml(r.oldId)})</span>` : ''}</div></td>
-                    <td><span class="badge bg-secondary rounded-pill">${escapeHisHtml(r.ageText || '-')}</span></td>
-                    <td>${payerBadge}</td>
+                    <td data-order="${escapeHisHtml(sortTime)}" class="text-nowrap">${escapeHisHtml(r.date)} ${escapeHisHtml(r.time)}</td>
+                    <td><div class="fw-bold text-primary">${escapeHisHtml(r.patientName)} ${nb}</div><div class="small"><span class="fw-bold text-dark">${escapeHisHtml(r.patientId)}</span>${r.oldId ? ` <span class="text-muted">(ເກົ່າ: ${escapeHisHtml(r.oldId)})</span>` : ''} · ${escapeHisHtml(r.gender || '—')} · ${escapeHisHtml(r.ageText || '—')}</div></td>
+                    <td><div class="opd-short" tabindex="0">${payerBadge}</div></td>
                     <td>${sb}</td>
                     <td class="text-center triage-nurse-cell">${receivingNurseBadge}</td>
                     <td class="text-center triage-action-cell"><div class="triage-actions" role="group" aria-label="ຈັດການ ${escapeHisHtml(r.patientName)}">${btnHtml}</div></td>
+                    <td class="text-center">${historyHtml}</td>
+                    <td class="text-center"><div class="triage-actions" role="group" aria-label="ພິມ">${printHtml}</div></td>
+                    <td class="text-center">
+                      <button type="button" class="btn triage-action-btn triage-action-btn--icon" popovertarget="triage-more-${i}" aria-label="ອື່ນໆ ${escapeHisHtml(r.patientName)}"><i class="fas fa-ellipsis-h"></i></button>
+                      <div popover id="triage-more-${i}" class="triage-more-menu">
+                        <button type="button" class="btn btn-outline-danger triage-action-btn" onclick="this.parentElement.hidePopover();window.deleteTriageVisitAt(${i})"><i class="fas fa-trash"></i> ລຶບ Visit</button>
+                      </div>
+                    </td>
                   </tr>`;
     });
   }
   $('#triageTableBody').html(h);
-  $('#triageTable').DataTable({ responsive: true, autoWidth: false, pageLength: 10, language: { search: "ຄົ້ນຫາ:", emptyTable: "ບໍ່ມີຄິວ Triage" } });
+  const triageGrid = $('#triageTable').DataTable({
+    responsive: true, autoWidth: false, pageLength: 20, lengthMenu: [10, 20, 30, 50],
+    columnDefs: [{ targets: [5, 6, 7, 8], orderable: false, searchable: false }],
+    dom: '<"triage-search"f><"triage-scroll"t><"triage-footer"ilp>',
+    language: { search: "ຄົ້ນຫາ:", emptyTable: "ບໍ່ມີຄິວ Triage" }
+  });
+  const search = triageGrid.table().container().querySelector('.triage-search');
+  if (search) {
+    document.querySelector('#view-triage > .d-flex').append(search);
+    triageGrid.one('destroy.dt', () => search.remove());
+  }
 };
 
 window.viewTriage = async function (i) {
@@ -10774,48 +10778,331 @@ window.formatOpdQueueGender = function (gender) {
   return value || '—';
 };
 
-window.openOpdQueueOrderWorkspace = function (index, requestedTab) {
+function canReadPmcDelivery() {
+  return ['doctor','admin'].includes(normalizeHisRole(currentUser?.role)) && window.can('opd','edit');
+}
+let refreshQueueLis = () => {};
+const queuePdfs = new WeakMap();
+
+function watchQueueLis(grid, rows, user) {
+  let timer, running = false, repeat = false, stopped = false;
+  const current = () => !stopped && rows === queueDataStore && user && user === currentUser;
+  let channel, filter = '', generation = 0;
+  function subscribeLis(ids) {
+    if (!current()) return;
+    const next = ids.slice().sort().join(',');
+    if (filter === next) return;
+    if (channel) void supabaseClient.removeChannel(channel);
+    filter = next;
+    channel = null;
+    if (!filter) return;
+    // Events only invalidate the view. Re-check ownership through the authenticated LIS read.
+    const active = supabaseClient.channel('opd-lis-' + crypto.randomUUID());
+    channel = active;
+    for (let i=0; i<ids.length; i+=100) {
+      for (const event of ['INSERT','UPDATE']) {
+        active.on('postgres_changes', {event, schema:'public', table:'lis_one_order_result_files',
+          filter:'order_id=in.(' + ids.slice(i,i+100).join(',') + ')'}, refresh);
+      }
+    }
+    active.subscribe(status => {
+      if (!current() || channel !== active) return;
+      if (status === 'SUBSCRIBED') void refresh();
+      if (['CLOSED','CHANNEL_ERROR','TIMED_OUT'].includes(status)) filter = '';
+    });
+  }
+  async function refresh() {
+    clearTimeout(timer);
+    if (!current()) return;
+    if (running) { repeat = true; return; }
+    timer = setTimeout(refresh, 10000);
+    if (document.hidden || !$('#view-opd').is(':visible') || !window.canUserAccessView('opd_test',user.permissions)) return;
+    const nodes = grid.rows({page:'current'}).nodes().toArray();
+    const byVisit = new Map(rows.map(v => [String(v.visitId), v]));
+    const visits = nodes.map(node => byVisit.get(node.dataset.visitId));
+    if (!visits.length || visits.some(v => !v)) { subscribeLis([]); return; }
+    const version = generation;
+    const validPage = () => current() && version === generation && window.canUserAccessView('opd_test',user.permissions);
+    running = true;
+    try {
+      const results = await readQueuePdfs(visits, async payload => {
+        if (!current()) throw Error();
+        const response = await window.opdTestLisRequest('/api/data',payload);
+        if (!Array.isArray(response.data)) throw Error();
+        return response.data;
+      }, window.getLocalDateKey, window.opdTestParseStoredList, ids => {
+        if (validPage()) subscribeLis(ids);
+      }, rows);
+      if (!validPage()) return;
+      results.forEach((result,i) => {
+        const visit = visits[i];
+        queuePdfs.set(visit,result);
+        const summary = buildOpdQueueOrderSummary(result.linked.length ? {...visit,labOrdersStr:result.updated} : visit).lab;
+        for (const button of nodes[i].querySelectorAll('button[data-service="lab"]')) {
+          button.title = button.title.split(' · LIS ⚠')[0];
+          button.setAttribute('aria-label',button.title);
+          if (result.linked.length || button.dataset.lisPdf) {
+            button.dataset.lisPdf = result.linked.length || '';
+            button.dataset.ready = summary.ready;
+            button.className = 'opd-queue-order-chip is-' + summary.state;
+            const value = summary.ready + '/' + summary.count;
+            button.querySelector('b').textContent = value;
+            button.title = result.linked.length ? 'Lab · ເບິ່ງ PDF ' + value : 'Lab · ' + value;
+            button.setAttribute('aria-label',button.title);
+          }
+        }
+        const files = [...result.linked, ...result.patient];
+        for (const slot of nodes[i].querySelectorAll('.queue-lab-slot')) {
+          const badge = slot.querySelector('.lis-count');
+          badge.classList.remove('lis-failed');
+          badge.hidden = !files.length;
+          badge.textContent = files.length || '';
+          badge.title = 'ເບິ່ງ LIS PDF · ' + files.length + (result.patient.length ? ' · ມີຜົນຕາມ HN ຍັງບໍ່ຢືນຢັນ Visit' : '');
+          badge.setAttribute('aria-label', badge.title);
+          badge.onclick = files.length ? () => {
+            if (current() && queuePdfs.get(visit) === result) openQueuePdf(visit,files,result.patient);
+          } : null;
+        }
+      });
+    } catch {
+      if (validPage()) nodes.forEach((node,i) => {
+        queuePdfs.delete(visits[i]);
+        for (const badge of node.querySelectorAll('.lis-count')) {
+          badge.hidden = false;
+          badge.classList.add('lis-failed');
+          badge.textContent = '!';
+          badge.title = 'LIS ໂຫຼດບໍ່ສຳເລັດ · ກົດເພື່ອລອງໃໝ່';
+          badge.setAttribute('aria-label',badge.title);
+          badge.onclick = () => void refresh();
+        }
+        for (const b of node.querySelectorAll('button[data-service="lab"]')) {
+          if (b.dataset.lisPdf) {
+            b.className = 'opd-queue-order-chip is-error';
+            b.dataset.ready = '0';
+            b.querySelector('b').textContent = '?';
+            b.title = 'Lab';
+          }
+          if (!b.title.includes('LIS ⚠')) b.title += ' · LIS ⚠ ໂຫຼດບໍ່ສຳເລັດ';
+          b.setAttribute('aria-label',b.title);
+        }
+      });
+    } finally {
+      running = false;
+      if (repeat) { repeat = false; void refresh(); }
+    }
+  }
+  refreshQueueLis = refresh;
+  grid.on('draw.dt',() => { generation++; void refresh(); });
+  window.addEventListener('online',refresh);
+  document.addEventListener('visibilitychange',refresh);
+  grid.one('destroy.dt',() => {
+    stopped = true;
+    clearTimeout(timer);
+    if (channel) void supabaseClient.removeChannel(channel);
+    if (refreshQueueLis === refresh) refreshQueueLis = () => {};
+    window.removeEventListener('online',refresh);
+    document.removeEventListener('visibilitychange',refresh);
+  });
+  void refresh();
+}
+
+async function openQueuePdf(visit,files,patientFiles,orderButton) {
+  const user = currentUser;
+  if (!user || !window.canUserAccessView('opd_test',user.permissions) || !queueDataStore.includes(visit)) return;
+  const dialog = document.createElement('dialog');
+  dialog.className = 'opd-lis-pdf';
+  dialog.innerHTML = '<header><strong></strong><select aria-label="LIS PDF"></select><button type="button">ປິດ</button></header><div></div>';
+  const showIdentity = (patientOnly) => dialog.querySelector('strong').textContent = visit.patientName + ' · ' + visit.patientId +
+    (patientOnly ? ' · ຜົນຕາມ HN ຍັງບໍ່ຢືນຢັນ Visit' : ' · ' + visit.visitId);
+  const select = dialog.querySelector('select'), body = dialog.querySelector('div');
+  files.forEach((f,i) => select.add(new Option('PDF ' + (i+1) + ' · ' + f.order_id + ' · ' + new Date(f.uploaded_at).toLocaleString(), i)));
+  dialog.querySelector('button').onclick = () => dialog.close();
+  if (orderButton) {
+    const orders = document.createElement('button');
+    orders.textContent = 'Lab Order';
+    orders.onclick = () => {
+      dialog.close();
+      window.openOpdQueueOrderWorkspace(queueDataStore.indexOf(visit),'lab',orderButton,true);
+    };
+    select.after(orders);
+  }
+  let url, sequence = 0;
+  dialog.onclose = () => { URL.revokeObjectURL(url); dialog.remove(); };
+  select.onchange = async () => {
+    showIdentity(patientFiles.includes(files[select.selectedIndex]));
+    const id = ++sequence;
+    body.textContent = 'ກຳລັງໂຫຼດ PDF…';
+    URL.revokeObjectURL(url);
+    try {
+      const blob = await window.fetchHisResultBlob(window.opdTestLisPublicFileUrl(files[select.selectedIndex].storage_path));
+      if (await blob.slice(0,5).text() !== '%PDF-') throw Error('Invalid PDF');
+      if (!dialog.open || id !== sequence || user !== currentUser) return;
+      const frame = document.createElement('iframe');
+      frame.title = 'LIS PDF';
+      url = URL.createObjectURL(new Blob([blob],{type:'application/pdf'}));
+      frame.src = url;
+      body.replaceChildren(frame);
+    } catch (err) {
+      if (id === sequence) body.textContent = 'ເປີດ PDF ບໍ່ສຳເລັດ · ' + err.message;
+    }
+  };
+  document.body.append(dialog);
+  dialog.showModal();
+  await select.onchange();
+}
+
+window.openOpdQueueOrderWorkspace = function (index, requestedTab, button, skipPdf = false) {
   const validTabs = ['lab', 'ultrasound', 'xray', 'medication'];
   if (!validTabs.includes(requestedTab) || !queueDataStore[Number(index)]) return;
+  const visit = queueDataStore[Number(index)];
+  if (!window.canUserAccessView('opd_test', currentUser?.permissions) || (button && button.closest('tr')?.dataset.visitId !== String(visit.visitId))) return;
+  const reports = queuePdfs.get(visit);
+  if (!skipPdf && requestedTab === 'lab' && reports?.linked.length) return openQueuePdf(visit,reports.linked,[],button);
   window.opdTestPendingOrderTab = requestedTab;
   window.openOPDTest(Number(index));
 };
 
+function opdVitalLevel(key, textValue) {
+  const numeric = Number.parseFloat(textValue);
+  let level = '';
+
+  if (key === 'bp') {
+    const [systolic, diastolic] = textValue.split('/').map(Number);
+    if (systolic >= 180 || diastolic >= 120 || systolic < 90) level = 'critical';
+    else if (systolic >= 140 || diastolic >= 90) level = 'warning';
+  } else if (key === 'temp') {
+    if (numeric >= 40 || numeric < 35) level = 'critical';
+    else if (numeric >= 38) level = 'warning';
+  } else if (key === 'pr') {
+    if (numeric > 130 || numeric < 40) level = 'critical';
+    else if (numeric > 100 || numeric < 60) level = 'warning';
+  } else if (key === 'rr') {
+    if (numeric > 30 || numeric < 8) level = 'critical';
+    else if (numeric > 20 || numeric < 12) level = 'warning';
+  } else if (key.includes('spo')) {
+    if (numeric < 90) level = 'critical';
+    else if (numeric < 95) level = 'warning';
+  }
+
+  return level;
+}
+
+const opdVitals = [['BP','bp','mmHg'],['TEMP','temp','°C'],['PR','pulse','bpm'],['RR','rr','/min'],['SpO₂','spo2','%'],['WT','weight','kg'],['HT','height','cm'],['BMI','bmi','']];
+function configureQueueView(grid, table) {
+  const modes = document.querySelector('#view-opd .opd-modes');
+  const panel = modes.querySelector('#opd-columns');
+  const key = currentUser?.id && 'opd.queue.view.v1.' + currentUser.id;
+  const optional = {room:[4,'ຫ້ອງກວດ'], doctor:[5,'ແພດຜູ້ກວດ'], payer:[6,'ປະກັນ / ອົງກອນ'],
+    weight:[12,'WT · kg'], height:[13,'HT · cm'], bmi:[14,'BMI'], badge:[null,'ໃໝ່ / ເກົ່າ']};
+  const compact = ['room','doctor'];
+  const views = modes.querySelector('#opd-views');
+  const names = {simple:'Simple', compact:'Compact', detail:'Detailed', custom:'ເລືອກຖັນ'};
+  let mode = 'simple', custom = compact;
+  try {
+    const saved = key && JSON.parse(localStorage.getItem(key));
+    if (Array.isArray(saved?.custom) && Object.hasOwn(names,saved.mode)) {
+      mode = saved.version === 2 ? saved.mode : 'simple';
+      custom = saved.custom.filter(name => Object.hasOwn(optional,name));
+    }
+  } catch { /* Storage unavailable. */ }
+  panel.innerHTML = Object.entries(optional).map(([name,[,label]]) =>
+    '<label><input type="checkbox" value="' + name + '"> ' + label + '</label>').join('');
+  function apply(save) {
+    const simple = mode === 'simple';
+    const visible = mode === 'detail' ? Object.keys(optional) : mode === 'custom' ? custom : simple ? [...compact,'payer','weight','height','bmi'] : compact;
+    grid.columns([1,3,15,18,19,20]).visible(!simple,false);
+    const headers = {4:['ແພດ / ຫ້ອງກວດ','ຫ້ອງກວດ'],16:['ສະຖານະ','ເປີດກວດ'],17:['ຄຳສັ່ງ','Lab']};
+    for (const [index,labels] of Object.entries(headers)) grid.column(Number(index)).header().textContent = labels[simple ? 0 : 1];
+    if (simple) grid.column(17).header().innerHTML = '<div class="order-head"><span>Lab</span><span>US</span><span>X-Ray</span><span>Rx</span></div>';
+    modes.querySelector('#opd-view-name').textContent = names[mode];
+    table.dataset.mode = mode;
+    table.classList.toggle('hide-visit-kind', !visible.includes('badge'));
+    for (const [name,[index]] of Object.entries(optional)) {
+      const show = visible.includes(name);
+      panel.querySelector('[value="' + name + '"]').checked = show;
+      if (index !== null) grid.column(index).visible(show && !(simple && name === "doctor"),false);
+    }
+    grid.columns.adjust();
+    modes.querySelectorAll('[data-mode]').forEach(btn => btn.setAttribute('aria-pressed', String(btn.dataset.mode === mode)));
+    if (save && key) {
+      try { localStorage.setItem(key, JSON.stringify({version:2,mode,custom})); } catch { /* Session only. */ }
+    }
+  }
+  modes.onclick = event => {
+    const next = event.target.dataset.mode;
+    if (next && next !== 'custom') { mode = next; apply(true); views.hidePopover(); }
+  };
+  panel.onchange = () => {
+    custom = Array.from(panel.querySelectorAll(':checked'), input => input.value);
+    mode = 'custom';
+    apply(true);
+  };
+  function place(event) {
+    if (event.newState !== 'open' || !event.source) return;
+    const box = event.source.getBoundingClientRect();
+    const menu = event.target;
+    menu.style.left = Math.max(4, Math.min(box.left, innerWidth - menu.offsetWidth - 6)) + 'px';
+    menu.style.top = (box.bottom + menu.offsetHeight + 6 > innerHeight ? box.top - menu.offsetHeight - 3 : box.bottom + 3) + 'px';
+  }
+  views.ontoggle = place;
+  panel.ontoggle = place;
+  table.addEventListener('toggle',place,true);
+  grid.one('destroy.dt', () => table.removeEventListener('toggle',place,true));
+  apply(false);
+}
+
+function queueVitals(row) {
+  return opdVitals.map(([label, field, unit]) => {
+    const value = String(row[field] ?? '').trim();
+    const present = value && !['-', '—'].includes(value);
+    const level = present ? opdVitalLevel(label.toLowerCase(), value) : '';
+    const reading = present ? escapeHisHtml(value) : '—';
+    return '<td class="opd-measure" title="' + label + ' ' + reading + (present && unit ? ' ' + unit : '') +
+      '"><span class="opd-reading ' + level + '">' + reading + '</span></td>';
+  }).join('');
+}
 window.renderOpdQueueOrderBadges = function (row, index) {
   const summary = buildOpdQueueOrderSummary(row);
-  const stateLabels = {
-    pending: 'ສັ່ງແລ້ວ · ລໍຮັບ',
-    progress: 'ກຳລັງດຳເນີນການ',
-    ready: 'ມີຜົນ / ສຳເລັດ',
-    error: 'ມີບັນຫາ'
-  };
   const types = [
-    { key: 'lab', label: 'Lab', icon: 'fa-vials' },
-    { key: 'ultrasound', label: 'US', icon: 'fa-wave-square' },
-    { key: 'xray', label: 'X-Ray', icon: 'fa-x-ray' },
-    { key: 'medication', label: 'Rx', icon: 'fa-pills' }
+    { key: 'lab', label: 'Lab' },
+    { key: 'ultrasound', label: 'Ultrasound' },
+    { key: 'xray', label: 'X-Ray' },
+    { key: 'medication', label: 'Pharmacy' }
   ];
-  const badges = types
-    .filter(type => summary[type.key]?.count > 0)
-    .map(type => {
+  const canStart = ['Waiting OPD', 'Calling OPD', 'Waiting Lab', 'Calling Lab'].includes(window.normalizeVisitStatus(row.status))
+    && window.can('opd', 'edit');
+  const paths = {
+    lab:'M2 22l5-5m-2-2 4 4 10-10-4-4zM13 3l8 8m-4-4 4-4m-2-2 4 4M9 11l2 2m1-5 2 2M5 15l-1 3 2 2 3-1',
+    xray:'M2 2h20v20H2zM12 5v13M5 8l3-2 4 2 4-2 3 2M9 9q-5 0-4 3t4 4M15 9q5 0 4 3t-4 4M5 12l4 1m6 0 4-1M6 19l3-2m6 0 3 2',
+    medication:'M4 12l8-8a5.65 5.65 0 0 1 8 8l-8 8a5.65 5.65 0 0 1-8-8zM8 8l8 8'
+  };
+  const buttons = types.map(type => {
       const item = summary[type.key];
-      const stateLabel = stateLabels[item.state] || stateLabels.pending;
-      const accessibleLabel = `${type.label} ${item.count} ລາຍການ, ${stateLabel}`;
-      return `<button type="button" class="opd-queue-order-chip is-${item.state}" onclick="window.openOpdQueueOrderWorkspace(${Number(index)}, '${type.key}')" title="${escapeHisHtml(accessibleLabel)}" aria-label="${escapeHisHtml(accessibleLabel)}"><i class="fas ${type.icon}" aria-hidden="true"></i><span>${type.label}</span><b>${item.count}</b></button>`;
-    })
-    .join('');
-  return badges;
+      const done = type.key === 'medication' ? 'ຈ່າຍຢາ' : 'ຮັບຜົນ';
+      const message = item.state === 'error' ? 'ກວດສະຖານະບໍ່ໄດ້'
+        : !item.count ? 'ຍັງບໍ່ສັ່ງ' : item.state === 'ready' ? done + 'ຄົບ' : 'ລໍຖ້າ' + done;
+      const value = item.state === 'error' ? '?' : item.count ? item.ready + '/' + item.count : '';
+      const accessibleLabel = type.label + ' · ' + (item.ready && type.key !== 'medication' ? 'ເບິ່ງຜົນ · ' : '') + message + ' ' + value;
+      const icon = type.key === 'ultrasound' ? '<span class="queue-probe" aria-hidden="true"></span>' : `<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="${paths[type.key]}"/></svg>`;
+      return `<button type="button" data-ready="${item.ready}" data-service="${type.key}" class="opd-queue-order-chip is-${item.state}" ${!canStart && !item.count ? 'disabled' : ''} onclick="window.openOpdQueueOrderWorkspace(${Number(index)}, '${type.key}', this)" title="${accessibleLabel}" aria-label="${accessibleLabel}">${icon}<b>${value || (canStart ? "+" : "—")}</b></button>`;
+    });
+  buttons[0] = `<span class="queue-lab-slot">${buttons[0]}<button type="button" class="lis-count" hidden></button></span>`;
+  const menu = `<div class="simple-only order-icons" role="group" aria-label="ຄຳສັ່ງ">${buttons.join("")}</div>`;
+  return buttons.map((button,i) => `<td class="opd-service">${button}${i === 0 ? menu : ''}</td>`).join('');
 };
 
 window.loadQueue = async function () {
   try {
+    const requestUser = currentUser;
     let sDate = $('#opdStartDate').val();
     let eDate = $('#opdEndDate').val();
-    if ($.fn.DataTable.isDataTable('#queueTable')) $('#queueTable').DataTable().destroy();
-    $('#queueTableBody').html(window.getHospitalTableLoadingRow(11));
+    const requestRoom = window.getOpdMyRoom();
+    if (!queueDataStore.length) $('#queueTableBody').html(window.getHospitalTableLoadingRow(23));
     window.populateOpdMyRoomFilter();
 
     const allQueueRows = await window._fetchOpdQueue(sDate, eDate);
+    if (requestUser !== currentUser || sDate !== $('#opdStartDate').val()
+      || eDate !== $('#opdEndDate').val() || requestRoom !== window.getOpdMyRoom()) return;
     const myRoom = window.getOpdMyRoom();
     const q = myRoom
       ? (allQueueRows || []).filter(r => window.isOpdRoomMatch(r.department, myRoom))
@@ -10827,102 +11114,124 @@ window.loadQueue = async function () {
       return tb - ta;
     });
     queueDataStore = q;
-    if ($.fn.DataTable.isDataTable('#queueTable')) $('#queueTable').DataTable().destroy();
+    const oldGrid = $.fn.DataTable.isDataTable('#queueTable') ? $('#queueTable').DataTable() : null;
+    const table = document.getElementById('queueTable');
+    const viewport = table.closest('.opd-grid-scroll');
+    const position = oldGrid ? {
+      top: viewport?.scrollTop || 0, left: viewport?.scrollLeft || 0,
+      search: oldGrid.search(), length: oldGrid.page.len(), page: oldGrid.page(), order: oldGrid.order()
+    } : null;
+
+    oldGrid?.destroy();
     let h = '';
     if (q && q.length > 0) {
       q.forEach((r, i) => {
         const status = window.normalizeVisitStatus(r.status);
-        const testSelectionLabel = 'ເປີດກວດ';
-        const waitingLabLabel = 'ອ່ານຜົນແລັບ';
         const visitHistoryCount = Math.max(1, Number(r.visitCount || 0));
         const visitHistoryTitle = `ປະຫວັດການກວດ ${visitHistoryCount} ຄັ້ງ`;
 
-        let b = '', a = '';
-        let isCalling = status.startsWith('Calling');
-
-        if (status === 'Waiting OPD' || status === 'Calling OPD') {
-          b = isCalling ? '<span class="badge bg-danger animate__animated animate__flash animate__infinite"><i class="fas fa-volume-up"></i> ກຳລັງເອີ້ນ...</span>' : '<span class="badge bg-warning text-dark"><i class="fas fa-user-clock"></i> ລໍຖ້າກວດ</span>';
-          a = `<button class="btn btn-sm btn-info text-white fw-bold me-1" onclick="window.openSelectedOpdEncounter(${i})" title="${testSelectionLabel}"><i class="fas fa-stethoscope"></i> <span class="opd-action-label">${testSelectionLabel}</span></button>
-                        <button class="btn btn-sm btn-dark text-white me-1" onclick="window.triggerOpdQueuePublicCall(${i})" title="ເອີ້ນຄິວ" aria-label="ເອີ້ນຄິວ"><i class="fas fa-volume-up"></i></button>
-                        <button class="btn btn-sm btn-secondary text-white me-1" onclick="window.printOPDCard('opd', ${i})" title="ພິມປີ້ OPD"><i class="fas fa-file-medical"></i> <span class="opd-action-label">ພິມ</span></button>
-                        <button class="btn btn-sm btn-outline-warning fw-bold me-1 btn-obs-add" onclick="window.openObservationFromVisit(${i})" title="${window.obsEscape(window.t('obs.startObservation'))}"><i class="fas fa-notes-medical"></i></button>
-                        <button class="btn btn-sm btn-outline-info shadow-sm btn-timeline opd-history-button patient-history-button" data-pid="${escapeHisHtml(r.patientId)}" title="${visitHistoryTitle}" aria-label="${visitHistoryTitle}"><i class="fas fa-history"></i><span class="opd-history-count patient-history-count">${visitHistoryCount}</span></button>`;
-        } else if (status === 'Waiting Lab' || status === 'Calling Lab') {
-          b = isCalling ? '<span class="badge bg-danger animate__animated animate__flash animate__infinite"><i class="fas fa-volume-up"></i> ກຳລັງເອີ້ນ...</span>' : '<span class="badge bg-primary"><i class="fas fa-flask"></i> ລໍຖ້າຜົນແລັບ</span>';
-          a = `<button class="btn btn-sm btn-primary text-white fw-bold me-1" onclick="window.openSelectedOpdEncounter(${i})" title="${waitingLabLabel}"><i class="fas fa-edit"></i> <span class="opd-action-label">${waitingLabLabel}</span></button>
-                        <button class="btn btn-sm btn-dark text-white me-1" onclick="window.triggerOpdQueuePublicCall(${i})" title="ເອີ້ນຄິວ" aria-label="ເອີ້ນຄິວ"><i class="fas fa-volume-up"></i></button>
-                        <button class="btn btn-sm btn-secondary text-white me-1" onclick="window.printOPDCard('opd', ${i})" title="ພິມປີ້ OPD"><i class="fas fa-file-medical"></i> <span class="opd-action-label">ພິມ</span></button>
-                        <button class="btn btn-sm btn-outline-warning fw-bold me-1 btn-obs-add" onclick="window.openObservationFromVisit(${i})" title="${window.obsEscape(window.t('obs.startObservation'))}"><i class="fas fa-notes-medical"></i></button>
-                        <button class="btn btn-sm btn-outline-info shadow-sm btn-timeline opd-history-button patient-history-button" data-pid="${escapeHisHtml(r.patientId)}" title="${visitHistoryTitle}" aria-label="${visitHistoryTitle}"><i class="fas fa-history"></i><span class="opd-history-count patient-history-count">${visitHistoryCount}</span></button>`;
-        } else {
-          b = `<span class="badge bg-success"><i class="fas fa-check-circle"></i> ປິດຈົບ (${escapeHisHtml(r.dischargeStatus || 'ກວດສຳເລັດ')})</span>`;
-          a = `<button class="btn btn-sm btn-outline-info shadow-sm me-1 btn-timeline opd-history-button patient-history-button" data-pid="${escapeHisHtml(r.patientId)}" title="${visitHistoryTitle}" aria-label="${visitHistoryTitle}"><i class="fas fa-history"></i><span class="opd-history-count patient-history-count">${visitHistoryCount}</span></button>
-                       <button class="btn btn-sm btn-success text-white fw-bold me-1" onclick="window.viewEMR(${i})" title="ເບິ່ງລາຍລະອຽດການກວດ"><i class="fas fa-eye"></i></button>
-                       <button class="btn btn-sm btn-primary text-white fw-bold me-1" onclick="window.openSelectedOpdEncounter(${i})" title="ແກ້ໄຂການກວດ"><i class="fas fa-edit"></i></button>
-                       <button class="btn btn-sm btn-outline-warning fw-bold me-1 btn-obs-add" onclick="window.openObservationFromVisit(${i})" title="${window.obsEscape(window.t('obs.startObservation'))}"><i class="fas fa-notes-medical"></i></button>
-                       <button class="btn btn-sm btn-secondary text-white" onclick="window.printOPDCard('opd', ${i})"><i class="fas fa-print"></i></button>`;
-        }
+        const isCalling = status.startsWith('Calling');
+        const active = ['Waiting OPD', 'Calling OPD', 'Waiting Lab', 'Calling Lab'].includes(status);
+        const b = isCalling ? 'ກຳລັງເອີ້ນ' : status === 'Waiting OPD' ? 'ລໍຖ້າກວດ'
+          : status === 'Waiting Lab' ? 'ລໍຖ້າຜົນແລັບ' : escapeHisHtml(r.dischargeStatus || status);
+        const edit = window.can('opd','edit');
+        const open = active && edit ? `<button type="button" class="btn opd-open" title="ເປີດກວດ" aria-label="ເປີດກວດ" onclick="window.openSelectedOpdEncounter(${i},this)"><i class="fas fa-stethoscope simple-only" aria-hidden="true"></i><span>ເປີດກວດ</span></button>` : active ? '—' : `<button class="btn opd-open" onclick="window.viewEMR(${i})"><span>ເບິ່ງ</span></button>`;
+        const historyButton = `<button class="btn btn-timeline opd-history-button patient-history-button" data-pid="${escapeHisHtml(r.patientId)}" title="${visitHistoryTitle}" aria-label="${visitHistoryTitle}"><i class="fas fa-history"></i> <span class="queue-menu-count">${visitHistoryCount}</span></button>`;
+        const a = (active ? `<button class="btn btn-sm btn-dark text-white me-1" onclick="window.triggerOpdQueuePublicCall(${i})" title="ເອີ້ນຄິວ" aria-label="ເອີ້ນຄິວ"><i class="fas fa-volume-up"></i></button><button class="btn btn-sm btn-secondary text-white me-1" onclick="window.printOPDCard('opd', ${i})" title="ພິມປີ້ OPD"><i class="fas fa-file-medical"></i> <span class="opd-action-label">ພິມ</span></button><button class="btn btn-sm btn-outline-warning fw-bold me-1 btn-obs-add" onclick="window.openObservationFromVisit(${i})" title="${window.obsEscape(window.t('obs.startObservation'))}"><i class="fas fa-notes-medical"></i></button>` : `<button class="btn btn-sm btn-outline-warning fw-bold me-1 btn-obs-add" onclick="window.openObservationFromVisit(${i})" title="${window.obsEscape(window.t('obs.startObservation'))}"><i class="fas fa-notes-medical"></i></button><button class="btn btn-sm btn-secondary text-white" onclick="window.printOPDCard('opd', ${i})"><i class="fas fa-print"></i></button>`) + (active ? '' : `<button class="btn" onclick="window.viewEMR(${i})" aria-label="ເບິ່ງ" title="ເບິ່ງ"><i class="fas fa-eye"></i><span class="menu-text">ເບິ່ງ</span></button>`
+          + (edit ? `<button class="btn" onclick="window.openSelectedOpdEncounter(${i},this)" title="ແກ້ໄຂ" aria-label="ແກ້ໄຂ"><i class="fas fa-edit"></i></button>` : ''));
         let nb = r.isNew ? '<span class="badge bg-success ms-2">ໃໝ່</span>' : '<span class="badge bg-secondary ms-2">ເກົ່າ</span>';
         let dateTimeStr = (r.date ? r.date + ' ' : '') + r.time;
         const doctorBadge = window.renderOpdDoctorBadge(r.doctor);
+        const shortDate = document.getElementById('opdStartDate').value.slice(0,4) !== document.getElementById('opdEndDate').value.slice(0,4) ? dateTimeStr : dateTimeStr.replace(/^(\d{1,2}\/\d{1,2})\/\d{4} /, '$1 ');
+        const fullName = [r.title, r.patientName].filter(Boolean).join(' ');
+        const gender = window.formatOpdQueueGender(r.gender);
+        const room = String(r.department || '').replace(/^ຫ້ອງກວດ/, '').trim() || r.department;
         const payerBadge = window.renderInsuranceOrgBadge({
           Insurance_Company: r.insuranceCompany,
           Name_Org: r.orgName
         });
         const orderBadges = window.renderOpdQueueOrderBadges(r, i);
+        const ageGender = escapeHisHtml(gender === "ຊາຍ" ? "ຊ" : gender === "ຍິງ" ? "ຍ" : gender) + " · " + escapeHisHtml(r.ageText || (r.age ? r.age + " ປີ" : "—"));
         h += `<tr class="${isCalling ? 'table-danger' : ''}" data-visit-id="${escapeHisHtml(r.visitId)}">
-                      <td class="text-muted small">${escapeHisHtml(dateTimeStr)}</td>
+                      <td class="text-muted small" data-order="${escapeHisHtml(dateTimeStr.replace(/^(\d{2})\/(\d{2})\/(\d{4})/, '$3-$2-$1'))}" data-search="${escapeHisHtml(dateTimeStr)}" title="${escapeHisHtml(dateTimeStr)}">${escapeHisHtml(shortDate)}</td>
                       <td class="text-dark fw-bold">${escapeHisHtml(r.patientId)}</td>
-                      <td class="text-nowrap">${escapeHisHtml(r.title || '—')}</td>
                       <td>
-                        <div class="fw-bold text-primary">${escapeHisHtml(r.patientName)} ${nb}</div>
-                        <div class="opd-queue-mobile-details">
-                          <span><i class="fas fa-id-card"></i> ${escapeHisHtml(r.patientId)}</span>
-                          <span>${escapeHisHtml(r.title || '—')} · ${escapeHisHtml(r.ageText || (r.age ? `${r.age} ປີ` : '—'))} · ${escapeHisHtml(window.formatOpdQueueGender(r.gender))}</span>
-                          <span><i class="fas fa-door-open"></i> ${escapeHisHtml(r.department || '—')}</span>
-                          <span class="opd-queue-mobile-doctor">${doctorBadge}</span>
-                          <span class="opd-queue-mobile-payer">${payerBadge}</span>
-                        </div>
+                        <div class="opd-name"><strong tabindex="0" title="${escapeHisHtml(fullName)}">${escapeHisHtml(fullName)}</strong>${nb}</div><div class="simple-only patient-meta">${escapeHisHtml(r.patientId)} · ${ageGender}</div>
                       </td>
-                      <td class="text-nowrap">${escapeHisHtml(r.ageText || (r.age ? `${r.age} ປີ` : '—'))}</td>
-                      <td class="text-nowrap">${escapeHisHtml(window.formatOpdQueueGender(r.gender))}</td>
-                      <td><span class="badge bg-light text-dark border px-2 py-1">${escapeHisHtml(r.department)}</span></td>
-                      <td data-opd-doctor>${doctorBadge}</td>
-                      <td>${payerBadge}</td>
-                      <td class="opd-queue-status-cell">
+                      <td class="text-nowrap" title="${escapeHisHtml(gender)}">${ageGender}</td>
+                      <td data-search="${escapeHisHtml(r.department)}"><div tabindex="0" class="simple-only queue-doctor" title="${escapeHisHtml(r.doctor || "")}">${escapeHisHtml(r.doctor || "—")}</div><span tabindex="0" class="opd-short" title="${escapeHisHtml(r.department)}">${escapeHisHtml(room)}</span></td>
+                      <td data-opd-doctor><div tabindex="0" class="opd-doctor" title="${escapeHisHtml(r.doctor || '—')}">${doctorBadge}</div></td>
+                      <td class="queue-payer"><div tabindex="0" title="${escapeHisHtml([r.insuranceCompany,r.orgName].filter(Boolean).join(' / '))}">${payerBadge}</div></td>
+                      ${queueVitals(r)}<td class="opd-queue-status-cell">
                         <div class="opd-queue-status">
-                          <div class="opd-queue-visit-status">${b}</div>
-                          ${orderBadges ? `<div class="opd-queue-orders" aria-label="ສະຖານະຄຳສັ່ງ">${orderBadges}</div>` : ''}
+                          <div class="opd-queue-visit-status" tabindex="0">${b}</div>
                         </div>
                       </td>
-                      <td class="text-center"><div class="opd-queue-actions">${a}</div></td>
+                      <td class="queue-encounter">${open}<div class="simple-only">${b}</div></td>${orderBadges}
+                      <td class="queue-past-visits">${historyButton}</td>
+                      <td class="text-center">
+                        ${a ? `
+                        <button type="button" class="btn opd-more" aria-label="ຈັດການ" popovertarget="opd-actions-${i}">⋯</button>
+                        <div popover id="opd-actions-${i}" class="opd-options queue-management" onclick="if(this.hasAttribute('popover'))this.hidePopover()">${a}</div>
+                        ` : '—'}
+                      </td>
                     </tr>`;
       });
     }
     $('#queueTableBody').html(h);
-    $('#queueTable').DataTable({
-      responsive: true,
+    $('#queueTableBody').removeAttr('title');
+    $('#opdQueueRefreshNotice').remove();
+    const grid = $('#queueTable').DataTable({
+      dom: '<"opd-grid-tools"f><"opd-grid-scroll"t><"opd-grid-tools"ilp>',
+      responsive: false,
       autoWidth: false,
-      pageLength: 10,
+      pageLength: 30,
+      lengthMenu: [20, 30],
       order: [],
-      columnDefs: [
-        { targets: 3, responsivePriority: 1 },
-        { targets: 10, orderable: false, responsivePriority: 1 },
-        { targets: 9, orderable: false, responsivePriority: 2 },
-        { targets: 1, responsivePriority: 3 },
-        { targets: 7, responsivePriority: 4 },
-        { targets: 6, responsivePriority: 5 },
-        { targets: 0, responsivePriority: 6 },
-        { targets: 8, responsivePriority: 7 },
-        { targets: [2, 4, 5], responsivePriority: 8 }
-      ],
+      columnDefs: [{ targets: [7,8,9,10,11,12,13,14,16,17,18,19,20,21,22], orderable: false, searchable: false }],
       language: { search: "ຄົ້ນຫາ:", emptyTable: "ບໍ່ມີຄິວລໍຖ້າ" }
     });
+    configureQueueView(grid, table);
+    watchQueueLis(grid,q,requestUser);
+    const visitsById = new Map(q.map(v=>[String(v.visitId),v]));
+    const visibleNodes = new Map();
+    const serviceWatch = watchVisitResults({
+      canReadPmc: canReadPmcDelivery,
+      client:supabaseClient,table:dbTable('Visits'),
+      allowed:()=>currentUser===requestUser && queueDataStore===q && $('#view-opd').is(':visible') &&
+        window.canUserAccessView('opd_test',requestUser.permissions),
+      targets:()=>{
+        visibleNodes.clear();
+        for (const node of grid.rows({page:'current'}).nodes().toArray()) {
+          const visit = visitsById.get(node.dataset.visitId);
+          if (visit) visibleNodes.set(visit,node);
+        }
+        return [...visibleNodes.keys()];
+      },
+      paint:(visit,row)=>paintServiceCounts(visibleNodes.get(visit),row,
+        ['Waiting OPD','Calling OPD','Waiting Lab','Calling Lab'].includes(window.normalizeVisitStatus(visit.status)) && window.can('opd','edit'))
+    });
+    grid.on('draw.dt',serviceWatch.redraw);
+    grid.one('destroy.dt',serviceWatch.stop);
+    const controls = table.closest('.dataTables_wrapper')?.querySelector('.opd-grid-tools');
+    if (controls) {
+      document.querySelector('#view-opd .opd-toolbar').append(controls);
+      grid.one('destroy.dt', () => controls.remove());
+    }
+    if (position) {
+      grid.search(position.search).order(position.order).page.len(position.length).draw();
+      grid.page(Math.max(0, Math.min(position.page, grid.page.info().pages - 1))).draw('page');
+      table.closest('.opd-grid-scroll')?.scrollTo(position.left, position.top);
+    }
     window.applyButtonPermissions?.();
   } catch (err) {
     console.error("Critical loadQueue Error:", err);
     let msg = escapeHisHtml(err.message || "Unknown error");
-    $('#queueTableBody').html(`<tr><td colspan="11" class="text-center py-4 text-danger">ເກີດຂໍ້ຜິດພາດໃນການໂຫຼດຂໍ້ມູນ: <br><small>${msg}</small></td></tr>`);
+    if (queueDataStore.length) {
+      $('#queueTableBody').attr('title', `Refresh failed; showing previous queue: ${err.message || 'Unknown error'}`);
+      $('#opdQueueRefreshNotice').remove();
+      $('#queueTable').before(`<div id="opdQueueRefreshNotice" class="alert alert-warning py-2" role="status">ອັບເດດຄິວບໍ່ສຳເລັດ; ກຳລັງສະແດງຂໍ້ມູນຄັ້ງກ່ອນ. <small>${msg}</small></div>`);
+    } else $('#queueTableBody').html(`<tr><td colspan="23" class="text-center py-4 text-danger">ເກີດຂໍ້ຜິດພາດໃນການໂຫຼດຂໍ້ມູນ: <br><small>${msg}</small></td></tr>`);
   }
 };
 
