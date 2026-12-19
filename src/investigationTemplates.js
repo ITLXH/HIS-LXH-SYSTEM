@@ -40,7 +40,13 @@ export function validateInvestigationTemplates(templates) {
 export function loadInvestigationTemplates(storage = globalThis.localStorage) {
   try {
     const saved = storage?.getItem(STORAGE_KEY);
-    return saved ? validateInvestigationTemplates(JSON.parse(saved)) : defaultInvestigationTemplates();
+    const templates = saved ? validateInvestigationTemplates(JSON.parse(saved)) : defaultInvestigationTemplates();
+    const row = templates.find(t=>t.id==='lab')?.items.find(x=>x.id==='lab-2-1-33');
+    if (row?.name === 'NGD NIPS All Chromosome Others Us………………………...') {
+      row.name = row.baseName = 'NGD NIPS All Chromosome';
+      row.height = 10;
+    }
+    return templates;
   } catch { return defaultInvestigationTemplates(); }
 }
 
@@ -100,7 +106,7 @@ export function renderInvestigationSheet(template, pageNumber, options = {}) {
       return `<label class="it-row ${nativeMark ? 'it-lab-choice' : isSelected ? 'it-selected' : ''} ${query ? 'it-match' : ''}" style="${position(item,page)}" title="${esc(item.name)}">
         ${replacement}<input aria-label="${esc(item.name)}" type="checkbox" ${isSelected ? 'checked' : ''} data-catalog-index="${catalogItem.index}" onchange="window.toggleEMRLabPickerSelection(${catalogItem.index},this.checked)"><span aria-hidden="true" class="it-check">${nativeMark || isSelected ? '✓' : ''}</span></label>`;
     }
-    return `<div class="it-row ${options.interactive && (!active || !matches) ? 'it-muted' : ''}" style="${position(item,page)}">${replacement}${isSelected && active ? '<span class="it-check">✓</span>' : ''}</div>`;
+    return `<div class="it-row ${options.interactive && (!active || !matches) ? 'it-muted' : ''}" style="${position(item,page)}">${replacement}${isSelected && active && !options.interactive ? '<span class="it-check">✓</span>' : ''}</div>`;
   }).join('');
   const masks = template.items.filter(item => item.originalPosition?.page === pageNumber).map(item =>
     `<span class="it-row" style="${position(item.originalPosition,page)}background:white"></span>`).join('');
@@ -116,7 +122,11 @@ export function renderInvestigationSheet(template, pageNumber, options = {}) {
   // Cover the printed duplicate heading and checkbox edges, not the live right column.
   const heading = imaging ? `<span style="position:absolute;background:white;${position({x:0,y:304,width:page.width,height:19.82},page)}"></span><span aria-hidden="true" style="position:absolute;background:white;${position({x:201,y:668,width:191,height:59},page)}"></span>
     <span class="it-us-title" style="${position({x:399,y:306,width:181,height:16},page)}">Ultrasound</span>` : '';
-  const sheet = `<section class="it-sheet" style="aspect-ratio:${page.width}/${page.height}" data-template-page="${pageNumber}"><img class="it-background" src="${esc(page.image)}" alt="${esc(template.title)} — ${pageNumber}" draggable="false">${masks}${heading}${overlay}${fields}</section>`;
+  const last = rows.find(x=>x.id==='lab-2-1-33' && x.number===180);
+  const other = last && template.id==='lab' && options.interactive && options.type==='lab'
+    ? `<div class="it-other" style="${position({x:last.x,y:last.y+12,width:last.width,height:22},page)}">
+        <label>Other US <input maxlength="120" aria-label="Other US" placeholder="ພິມລາຍການ…"></label><button type="button" aria-label="ເພີ່ມ Other US">+</button></div>` : '';
+  const sheet = `<section class="it-sheet" style="aspect-ratio:${page.width}/${page.height}" data-template-page="${pageNumber}"><img class="it-background" src="${esc(page.image)}" alt="${esc(template.title)} — ${pageNumber}" draggable="false">${masks}${heading}${overlay}${fields}${other}</section>`;
   if (!options.interactive || options.fullPage) return sheet;
   const top = imaging ? 304 : Math.max(0,Math.min(page.pickerTop ?? Math.min(...rows.map(row=>row.y))-20,...rows.map(row=>row.y)));
   const bottom = Math.min(page.height,Math.max(page.pickerBottom ?? 0,...rows.map(row=>row.y+row.height)));
@@ -141,6 +151,14 @@ label.it-row{cursor:pointer;border-radius:2px}label.it-row:hover{background:#007
 .it-picker-page{min-width:0;overflow:hidden;border:1px solid #cbd5e1;background:white}
 .it-picker-page-number{position:sticky;top:0;z-index:2;background:#eaf3fb;color:#17496a;padding:5px 10px;font-size:12px}
 .it-page-label{display:flex;justify-content:space-between;padding:8px 12px;background:#eaf3fb;color:#17496a}
+.it-other,.it-other label{display:flex;align-items:center;gap:4px;background:white;font:13px Arial,sans-serif;white-space:nowrap;margin:0}
+.it-other{position:absolute;min-height:24px}.it-other label{min-width:0;flex:1}.it-other input{min-width:0;width:100%;border:1px solid #97b4cd;padding:3px}.it-other button{background:#19649b;color:white;border:0;border-radius:3px}
+.it-picker-viewport:has(.it-linked){flex-direction:column}
+.it-picker-viewport:has(.it-linked) .it-picker-crop{--it-picker-content-height:calc(100cqh - 56px)}
+.it-linked{display:flex;flex-wrap:wrap;overflow:auto;max-height:54px;width:100%;justify-content:center}
+.it-linked .it-row{position:static;display:flex;gap:6px;padding:5px;font-size:13px;border-bottom:1px solid #e2eaf1;line-height:1.4}
+.it-linked .it-row:has(:checked){background:#edf6ff}
+.it-linked .it-row input{position:static;opacity:1;width:15px;height:15px;flex:none;margin-top:2px}
 .it-picker-crop{position:relative;overflow:hidden;background:white;margin:0 auto}
 .it-search-results{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;max-height:65dvh;overflow:auto}
 .it-search-choice{display:flex;align-items:center;gap:12px;min-height:48px;padding:10px 14px;border:1px solid #cbd5e1;border-radius:6px;background:white;cursor:pointer;font-size:16px}
@@ -228,7 +246,7 @@ export function installInvestigationTemplates({ onChange = () => {}, canEdit = (
   window.getInvestigationTemplates = () => clone(templates);
   window.getInvestigationTemplateForType = type => templates.find(t => t.preferredFor?.includes(type)) || templates.find(t => t.items.some(row => row.enabled !== false && row.type === type) && (type === 'lab' ? t.id === 'lab' : t.id === 'imaging')) || templates.find(t => t.items.some(row => row.enabled !== false && row.type === type));
   window.getInvestigationCatalog = () => investigationCatalog(templates);
-  window.renderInvestigationPicker = (catalog, selected, type, query) => {
+  window.renderInvestigationPicker = (catalog, selected, type, query, page = window.investigationPickerPage) => {
     query = String(query || '').trim().toLowerCase();
     const template = window.getInvestigationTemplateForType(type);
     if (!template) return '<p>ຍັງບໍ່ມີແບບໃບສັ່ງກວດ</p>';
@@ -240,13 +258,17 @@ export function installInvestigationTemplates({ onChange = () => {}, canEdit = (
       extras.forEach(entry=>unique.set(entry.index,{entry,item:entry.formReference || entry}));
       return `<style>${investigationSheetStyles}</style><div class="it-search-results">${[...unique.values()].map(({entry,item})=>`<label class="it-search-choice"><input type="checkbox" aria-label="${esc(entry.name)}" ${selected.includes(entry.name)?'checked':''} data-catalog-index="${entry.index}" onchange="window.toggleEMRLabPickerSelection(${entry.index},this.checked)"><span>${esc(item.number || '')}${item.number?'. ':''}${esc(entry.name)}</span></label>`).join('')}</div>${!unique.size?'<p class="p-3">ບໍ່ພົບລາຍການກວດ</p>':''}`;
     }
-    const selectedPage=Math.min(window.investigationPickerPage || 1,template.pages.length);
+    const selectedPage=Math.min(page || 1,template.pages.length);
     const pages = template.pages.map((_,index) => {
       if(index+1!==selectedPage)return '';
       if (query && !relevant.some(row => row.page === index+1)) return '';
       return renderInvestigationSheet(template,index+1,{interactive:true,catalog,selected,query,type});
     }).join('');
-    return `<style>${investigationSheetStyles}</style><div class="it-picker-viewport" data-picker-page="${esc(type)}-${selectedPage}">${pages}</div><nav class="it-pagination" aria-label="Order form pages">${template.pages.map((_,i)=>`<button type="button" class="btn btn-sm ${i+1===selectedPage?'btn-primary':'btn-outline-primary'}" onclick="window.selectInvestigationPage(${i+1})">ໜ້າ ${i+1}</button>`).join('')}</nav>${!relevant.length ? '<p class="p-3">ບໍ່ພົບລາຍການກວດ</p>' : ''}`;
+    // Reference the original Lab entry when no printed imaging box exists.
+    const extraRows = type==='lab' ? [] : extras.filter(x=>selected.includes(x.name) && x.formReference?.templateId==='lab' && x.formReference.page===selectedPage);
+    const supplement = extraRows.length ? `<div class="it-linked">${extraRows.map(x=>
+      `<label class="it-row it-lab-choice" title="${esc(x.name)}"><input type="checkbox" aria-label="${esc(x.name)}" data-catalog-index="${x.index}" ${selected.includes(x.name)?'checked':''} onchange="window.toggleEMRLabPickerSelection(${x.index},this.checked)">${esc(x.formReference.number)}. ${esc(x.name)}</label>`).join('')}</div>` : '';
+    return `<style>${investigationSheetStyles}</style><div class="it-picker-viewport" data-picker-page="${esc(type)}-${selectedPage}">${pages}${supplement}</div><nav class="it-pagination" aria-label="Order form pages">${template.pages.map((_,i)=>`<button type="button" class="btn btn-sm ${i+1===selectedPage?'btn-primary':'btn-outline-primary'}" onclick="window.selectInvestigationPage(${i+1})">ໜ້າ ${i+1}</button>`).join('')}</nav>${!relevant.length ? '<p class="p-3">ບໍ່ພົບລາຍການກວດ</p>' : ''}`;
   };
   const editable = () => { if (!canEdit()) { window.alert('ບໍ່ມີສິດແກ້ໄຂການຕັ້ງຄ່າ'); return false; } return true; };
   const host = () => document.getElementById('investigationTemplateEditor');
@@ -340,4 +362,19 @@ export function installInvestigationTemplates({ onChange = () => {}, canEdit = (
   };
   window.renderInvestigationTemplateEditor = render;
   return { getTemplates:()=>clone(templates) };
+}
+
+export function bindOtherUS(root, add) {
+  const field=root.querySelector('.it-other input');
+  if (!field) return;
+  const submit=()=>{
+    const value=field.value.trim();
+    if (!value) return field.focus();
+    field.value='';
+    add('Other US: '+value);
+  };
+  root.querySelector('.it-other button').onclick=submit;
+  field.onkeydown=e=>{
+    if(e.key==='Enter' && !e.isComposing){e.preventDefault();submit();}
+  };
 }

@@ -2706,8 +2706,8 @@
       },
       {
         "id": "lab-2-1-33",
-        "name": "NGD NIPS All Chromosome Others Us………………………...",
-        "baseName": "NGD NIPS All Chromosome Others Us………………………...",
+        "name": "NGD NIPS All Chromosome",
+        "baseName": "NGD NIPS All Chromosome",
         "number": 180,
         "type": "lab",
         "page": 2,
@@ -2715,7 +2715,7 @@
         "x": 13.59,
         "y": 577.28,
         "width": 161.41,
-        "height": 24.0,
+        "height": 10.0,
         "original": true,
         "enabled": true
       },

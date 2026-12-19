@@ -25412,6 +25412,8 @@ body.opd-quick-open #view-opd_test[role="dialog"] {
       & #emrLabModal section.emr-lis-panel > .emr-lis-panel-header {display:none}
       & #emrLabModal .emr-lis-search-row {grid-area:3/2; padding:0}
       & #emrLabModal .it-pagination {grid-area:9/2; width:max-content; padding:0; justify-content:flex-start}
+      & #emrLabModal .opd-sheet-tabs {grid-area:9/1;display:flex;gap:6px;align-items:center;justify-content:center}
+      & #emrLabModal #labCheckboxContainer:has(.opd-sheet-tabs) :is(.it-picker-viewport,.it-search-results){grid-row:1/9}
       & #emrLabModal :is(.it-picker-viewport,.it-search-results,#labCheckboxContainer > p) {grid-area:1/1/-1/2; min-height:0; height:100%; max-height:none}
       & #emrLabModal .it-picker-viewport {display:flex; align-items:center; overflow:hidden}
       & #emrLabModal .it-picker-crop {max-width:100%; max-height:100%}
@@ -25442,3 +25444,44 @@ body.opd-quick-open #view-opd_test:not(.queue-readonly) #opdTestMedicationModal 
   & .opdt-med-catalog-text {flex:1; display:flex; align-items:center; justify-content:space-between; gap:6px; flex-wrap:wrap}
   & .opdt-med-catalog-add {width:24px; height:24px; background:#146bb4; color:white; border-radius:3px; display:grid; place-items:center}
 }
+
+#view-opd_test #opdTestMedicationModal #opdTestMedicationDraftTable {
+  & :is(th,td,strong,small,button,input,select) {line-height:1.4}
+  & td:nth-child(2) :is(strong,small) {display:inline;margin-right:4px}
+  & .opdt-med-row-actions button {padding:2px 6px;min-width:26px}
+  & td:nth-child(2) strong {white-space:normal;overflow-wrap:anywhere}
+  & .opdt-med-row-input {padding-inline:3px}
+  & .rx-schedule .rx-timing {width:max-content;flex-wrap:nowrap;gap:2px}
+  & .rx-schedule button {min-width:0;padding-inline:2px}
+  & .opdt-med-auto-quantity[hidden] {display:none}
+  & td:has(.opdt-med-auto-quantity[hidden]) input[type=number] {width:100%}
+}
+
+#view-opd #queueTable {
+  & td.opd-measure {padding-inline:1px!important}
+  & .opd-unit {margin-left:2px;color:#526378;font:10px/1.2 Arial,sans-serif}
+  &[data-mode="simple"] tbody td.opd-service .order-icons button.opd-queue-order-chip {
+    background:transparent!important;gap:3px;
+    & :is(svg,.queue-probe){color:#0072bc!important;flex-shrink:0}
+    &:where([data-ready="0"]):is(.is-none,.is-pending,.is-progress)::after {
+      content:"";width:8px;height:8px;border-radius:50%;flex:none;background:#ffd633;border:1px solid #bc8d00;
+    }
+    &.is-none::after {background:white;border-color:#8495aa}
+    &:not([data-ready="0"])::after {content:none!important}
+  }
+}
+
+#view-opd_test #opdTestMedicationModal #opdTestMedicationDraftTable {
+  & :is(th,td,strong,small,button,input,select,label,span) {font-size:10px!important}
+  & :is(th,td):nth-child(3) {width:88px;min-width:88px}
+  & :is(th,td):nth-child(4) {width:72px;min-width:72px}
+  & :is(th,td):nth-child(5) {width:99px;min-width:99px}
+  & .opdt-med-row-input {min-width:0;padding-inline:2px}
+  & .rx-periods {display:flex;gap:5px;align-items:center;white-space:nowrap}
+  & .rx-periods label {display:inline-flex;gap:2px;align-items:center;margin:0;cursor:pointer;min-height:26px}
+  & .rx-periods input[type=checkbox] {appearance:auto;width:13px;height:13px;min-height:0;min-width:0;margin:0;accent-color:#1468ae}
+}
+
+#view-opd_test #opdTestMedicationDraftTable td:has(.opdt-med-auto-quantity:not([hidden])) {white-space:nowrap}
+#view-opd_test #opdTestMedicationDraftTable td:has(.opdt-med-auto-quantity:not([hidden])) input {width:calc(100% - 30px)}
+#view-opd_test #opdTestMedicationDraftTable .opdt-med-auto-quantity:not([hidden]) {display:inline}

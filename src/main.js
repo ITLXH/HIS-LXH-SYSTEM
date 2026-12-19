@@ -1,3 +1,4 @@
+import {renderOpdDraftTable} from './opdDraftTable.js';
 import { createPatientLookupAjax } from './patientLookup.js';
 import { readQueuePdfs } from './opdQueueLis.js';
 import { watchVisitResults, paintServiceCounts } from './opdVisitResults.js';
@@ -6,7 +7,7 @@ import { installNativePrescriptionSubmit, prepareNativeLines, formatNativeLineEr
 import { medicationDirectionOptions } from './medicationDirections.js';
 import { createPmcOrderReceiptNotice } from './pmcOrderReceiptNotice.js';
 import { loadPmcMedicineCatalogue } from './pmcMedicineCatalogue.js';
-import { createCatalogDraft, updateCatalogDraft, invalidCatalogDraftIndex, syncCatalogDraftValues } from './medicationDraftRows.js';
+import { savedSchedule, createCatalogDraft, updateCatalogDraft, invalidCatalogDraftIndex, syncCatalogDraftValues } from './medicationDraftRows.js';
 import { defaultMedicationOptions, defaultMedicationDurations, medicationOptions, durationOptions, validMedicationMasterValue } from './medicationOrderOptions.js';
 import JsBarcode from 'jsbarcode';
 import { createOpdTicketBackend, mountOpdTicketWorkspace } from './opdTicketWorkspace.js';
@@ -19,7 +20,7 @@ import { fitPatientStickerNames } from './patientStickerName.js';
 import { preparePatientStickerPrint, finishPatientStickerPrint } from './patientStickerPrint.js';
 
 import { OPD_LAB_ORDER_FORM } from './opdLabOrderForm.js';
-import { installInvestigationTemplates, buildInvestigationPreviewDocument } from './investigationTemplates.js';
+import { bindOtherUS, installInvestigationTemplates, buildInvestigationPreviewDocument } from './investigationTemplates.js';
 import { savePatientOrderHistory, appendOrderHistory } from './patientOrderHistory.js';
 import { buildOpdOrderPrintDocument, normalizeMedicationPrintItem } from './opdOrderPrint.js';
 import {
@@ -2717,6 +2718,7 @@ window.opdTestInvestigationTypeForItem = function (item) {
   const source = item && typeof item === 'object' ? item : { name: String(item || '') };
   const explicitType = source.investigationType || source.orderType || source.type;
   if (['lab', 'ultrasound', 'xray'].includes(explicitType)) return explicitType;
+  if (String(source.name || '').startsWith('Other US: ')) return 'ultrasound';
   const hasFormReference = Object.prototype.hasOwnProperty.call(source, 'formReference');
   const formReference = hasFormReference ? source.formReference : window.getEMRLabOrderFormReference?.(source.name);
   if (['lab', 'ultrasound', 'xray'].includes(formReference?.type)) return formReference.type;
@@ -3031,6 +3033,19 @@ window.removeEMRLabPickerSelectionAt = function (index) {
 };
 
 window.updateEMRLabPickerSummary = function (append = false) {
+  const tabs=document.querySelectorAll('#labCheckboxContainer [data-sheet]')
+  if(tabs.length){
+    const selected=new Set(currentEMRLabPickerSelection)
+    const counts={lab:0,ultrasound:0,xray:0}
+    for(const item of labsMasterList){
+      if(selected.delete(String(item.name||'').trim()))counts[window.opdTestInvestigationTypeForItem(item)]++
+    }
+    for(const name of selected)if(name.startsWith('Other US: '))counts.ultrasound++;
+    for(const tab of tabs){
+      const key=tab.dataset.sheet
+      tab.textContent=({lab:'Lab',ultrasound:'US',xray:'X-Ray'}[key])+(counts[key]?' ✓ '+counts[key]:'')
+    }
+  }
   const summaryHost = document.getElementById('emrLabSelectedSummary');
   const countHost = document.getElementById('emrLabPickerSelectedCount');
   if (countHost) countHost.textContent = currentEMRLabPickerSelection.length;
@@ -3185,9 +3200,32 @@ window.renderEMRLabPicker = function () {
     const pageScrolls = new Map([...host.querySelectorAll('[data-picker-page]')].map(page => [page.dataset.pickerPage,page.scrollTop]));
     const catalog = labsMasterList.map((item, index) => ({ ...item, index, type: window.opdTestInvestigationTypeForItem(item) }));
     // The imaging sheet is shared. Keep original master indices for checkbox handlers.
-    const type = window.opdTestInvestigationPickerType;
-    const choices = quickOrderOrigin?.marker ? catalog.filter(item => item.type === type) : catalog;
+    const type = quickOrderOrigin?.sheetType || window.opdTestInvestigationPickerType;
+    const choices = quickOrderOrigin?.marker && type !== 'lab' ? catalog.filter(item => item.type === type) : catalog;
     host.innerHTML = window.renderInvestigationPicker(choices, currentEMRLabPickerSelection, type, currentEMRLabSearchQuery);
+    if (quickOrderOrigin?.marker && quickOrderOrigin.requestedTab === 'lab') {
+      const pages = document.createElement('nav');
+      pages.className='opd-sheet-tabs';
+      host.append(pages);
+      if (pages) for (const [key,label] of [['lab','Lab'],['ultrasound','US'],['xray','X-Ray']]) {
+        const button=document.createElement('button');
+        button.type='button';
+        button.dataset.sheet=key;
+        button.className='btn btn-sm '+(key===type?'btn-primary':'btn-outline-primary');
+        button.textContent=label;
+        button.onclick=()=>{
+          quickOrderOrigin.sheetType=key;
+          window.selectInvestigationPage(1);
+        };
+        pages.append(button);
+      }
+    }
+    bindOtherUS(host, name=>{
+      if (!currentEMRLabPickerSelection.includes(name)) {
+        currentEMRLabPickerSelection.push(name);
+        window.updateEMRLabPickerSummary();
+      }
+    });
     const sheet = host.querySelector('.it-picker-viewport, .it-search-results');
     if (sheet) {
       const groups = new Map();
@@ -11257,7 +11295,7 @@ function opdVitalLevel(key, textValue) {
   return level;
 }
 
-const opdVitals = [['BP','bp','mmHg'],['TEMP','temp','°C'],['PR','pulse','bpm'],['RR','rr','/min'],['SpO₂','spo2','%'],['WT','weight','kg'],['HT','height','cm'],['BMI','bmi','']];
+const opdVitals = [['BP','bp','mmHg'],['TEMP','temp','°C'],['PR','pulse','bpm'],['RR','rr','/min'],['SpO₂','spo2','%'],['WT','weight','kg'],['HT','height','cm'],['BMI','bmi','kg/m²']];
 function configureQueueView(grid, table) {
   const modes = document.querySelector('#view-opd .opd-modes');
   const panel = modes.querySelector('#opd-columns');
@@ -11327,10 +11365,12 @@ function queueVitals(row) {
     const present = value && !['-', '—'].includes(value);
     const level = present ? opdVitalLevel(label.toLowerCase(), value) : '';
     const reading = present ? escapeHisHtml(value) : '—';
-    return '<td class="opd-measure" title="' + label + ' ' + reading + (present && unit ? ' ' + unit : '') +
-      '"><span class="opd-reading ' + level + '">' + reading + '</span></td>';
+    const suffix = present && !value.toLowerCase().endsWith(unit.toLowerCase()) ? unit : '';
+    return '<td class="opd-measure" title="' + label + ' ' + reading + (suffix ? ' ' + suffix : '') +
+      '"><span class="opd-reading ' + level + '">' + reading + '</span>' + (suffix ? '<small class="opd-unit">' + suffix + '</small>' : '') + '</td>';
   }).join('');
 }
+
 window.renderOpdQueueOrderBadges = function (row, index) {
   const summary = buildOpdQueueOrderSummary(row);
   const types = [
@@ -24543,17 +24583,15 @@ window.opdTestShowOrdersSavedAlert = function (orders, options = {}) {
     );
     return;
   }
-  const rows = savedOrders.map(order => `<div class="opdt-saved-order-alert-row">
-    <strong>${window.opdTestHtml(order.name)}</strong>
-    <span>${window.opdTestHtml(order.orderNo)}</span>
-    <small><i class="fas fa-clock"></i> ເວລາສັ່ງ: ${window.opdTestHtml(window.opdTestFormatExactOrderTime(order.orderedAt))}</small>
-    <small><i class="fas fa-calendar-check"></i> ເວລານັດກວດ: ${window.opdTestHtml(window.opdTestFormatInvestigationTime(order.scheduledAt || order.orderedAt))}</small>
-  </div>`).join('');
+  const rows = savedOrders.map((order,i) => `<tr><td>${i+1}</td>
+    <td style="text-align:left;overflow-wrap:anywhere">${window.opdTestHtml(order.name)}</td>
+    <td style="white-space:nowrap">${window.opdTestHtml(window.opdTestFormatExactOrderTime(order.orderedAt))}</td></tr>`).join('');
   if (window.Swal?.fire) {
     return window.Swal.fire({
-      icon: 'success',
-      title: 'ບັນທຶກ Order ແລ້ວ',
-      html: `<div class="opdt-saved-order-alert">${rows}</div><p class="opdt-saved-order-hint">ກົດ “ເພີ່ມລາຍການກວດ” ອີກຄັ້ງເພື່ອສ້າງ Order ໃໝ່.</p>`,
+      width: 540,
+      html: `<strong style="font-size:18px;color:#146342">✓ ບັນທຶກ Order ແລ້ວ</strong>
+        <div style="max-height:44vh;overflow:auto;margin-top:12px"><table class="table table-sm" style="font-size:14px;margin:0">
+        <thead style="position:sticky;top:0;background:#edf4fa"><tr><th>ລ/ດ</th><th style="text-align:left">ລາຍການສັ່ງ</th><th>ເວລາ</th></tr></thead><tbody>${rows}</tbody></table></div>`,
       confirmButtonText: 'ຕົກລົງ'
     });
   }
@@ -24958,23 +24996,19 @@ window.opdTestRenderMedicationPickerDraft = function () {
   if (!target) return;
   const draft = window.opdTestMedicationPickerDraft || [];
   if (count) count.textContent = draft.length;
-  target.innerHTML = draft.length
-    ? `<div class="opdt-med-table-wrap"><table class="opdt-med-draft-table"><thead><tr><th>#</th><th>ຊື່ຢາ / ຄວາມແຮງ</th><th>ວິທີໃຊ້</th><th>ຄັ້ງ/ມື້</th><th>ໄລຍະ</th><th>ຈຳນວນ</th><th></th></tr></thead><tbody>${draft.map((item, index) => {
-      const safe = window.opdTestHtml;
-      const isFreeText = item.isFreeText || Boolean(item.freeText);
-      const field = (name, label, type = 'text') => `<input class="opdt-med-row-input" type="${type}" ${type === 'number' ? 'min="0.000001" step="any"' : ''} ${name === 'duration' ? 'list="opdMedicationDraftDurationPresets"' : ''} value="${safe(item[name] || '')}" placeholder="${label}" aria-label="${label} ${safe(item.name)}" onchange="window.opdTestUpdateMedicationDraftField(${index}, '${name}', this.value)">`;
-      const choices = (name, type, label) => {
-        const options = medicationOptions(masterDataStore[type === 'route' ? 'MedicationRoute' : 'MedicationFrequency'], type);
-        return `<select class="opdt-med-row-input" aria-label="${label} ${safe(item.name)}" onchange="window.opdTestUpdateMedicationDraftField(${index}, '${name}', this.value)"><option value="">—</option>${options.map(([value, text]) => `<option value="${safe(value)}"${item[name] === value ? ' selected' : ''}>${safe(text)}</option>`).join('')}${item[name] && !options.some(([value]) => value === item[name]) ? `<option value="${safe(item[name])}" selected>${safe(item[name])}</option>` : ''}</select>`;
-      };
-      return `<tr data-med-row="${index}"><td>${index + 1}</td><td><strong>${safe(isFreeText ? 'Free-text Prescription' : item.name)}</strong>${item.unitCode ? `<small>${safe(item.unitCode)}</small>` : ''}</td>
-        <td>${item.needsDetails ? choices('route', 'route', 'ວິທີໃຊ້') : safe(item.route || item.instructions || '—')}</td>
-        <td class="opdt-med-dose-cell">${item.needsDetails ? `${field('dose', 'ປະລິມານ', 'number')}${choices('frequency', 'frequency', 'ຄັ້ງຕໍ່ມື້')}` : safe([item.dose, item.frequency].filter(Boolean).join(' · ') || '—')}</td>
-        <td>${item.needsDetails ? field('duration', 'ຈຳນວນມື້') : safe(item.duration || '—')}</td>
-        <td>${item.needsDetails ? field('quantity', 'ຈຳນວນ', 'number') : safe(item.quantity || item.qty || '—')}</td>
-        <td class="opdt-med-row-actions"><button type="button" class="btn btn-outline-secondary btn-sm" onclick="window.opdTestEditMedicationDraftItem(${index})" aria-label="ແກ້ໄຂ ${safe(item.name)}"><i class="fas fa-pen"></i></button><button type="button" class="btn btn-outline-danger btn-sm" onclick="window.opdTestDeleteMedicationDraftItem(${index})" aria-label="ລຶບ ${safe(item.name)}"><i class="fas fa-trash"></i></button></td></tr>`;
-    }).join('')}</tbody></table></div><datalist id="opdMedicationDraftDurationPresets">${durationOptions(masterDataStore.MedicationDuration).map(days => `<option value="${days} days"></option>`).join('')}</datalist>`
-    : `<div class="emr-order-empty"><strong>ຍັງບໍ່ມີລາຍການຢາ</strong><span>ເລືອກຢາຈາກຝັ່ງຊ້າຍເພື່ອເພີ່ມລາຍການ</span></div>`;
+  renderOpdDraftTable(target, draft, medicationOptions(masterDataStore.MedicationRoute, 'route'), masterDataStore, window.opdTestHtml);
+  target.oninput = event => {
+    const input = event.target;
+    if (!input.matches('input[data-field]')) return;
+    const tr = input.closest('tr[data-rx-row]');
+    const index = tr.sectionRowIndex;
+    if (!draft[index]?.needsDetails) return;
+    const field = input.dataset.field;
+    const row = draft[index] = updateCatalogDraft(draft[index],field,input.value);
+    if (field !== 'quantity') tr.querySelector('[data-field=quantity]').value=row.quantity;
+    tr.querySelector('.opdt-med-auto-quantity').hidden=!(row.autoQuantity && row.quantity);
+    input.onchange = () => { input.value=row[field]; };
+  };
 };
 
 window.opdTestEditMedicationDraftItem = function (index) {
@@ -25316,10 +25350,12 @@ window.opdTestViewMedicationBatch = function (index) {
     return `<tr>
       <td><b>${itemIndex + 1}</b></td>
       <td class="opdt-batch-test-name">${window.opdTestHtml(isFreeText ? 'Free-text Prescription' : item.name)}</td>
-      <td>${window.opdTestHtml(item.unitCode || drugsMasterList.find(drug => drug.id === item.sourceDrugId)?.desc || "—")}</td>
+      <td>${window.opdTestHtml(item.unitCode || item.unit || drugsMasterList.find(drug => drug.id === item.sourceDrugId)?.desc || "—")}</td>
       <td>${window.opdTestHtml(item.route ? medicationDisplayLabel(item.route, "route") : directions)}</td>
       <td>${window.opdTestHtml(medicationDisplayLabel(item.frequency, "frequency"))}</td>
-      <td>${window.opdTestHtml(directions)}</td>
+      <td>${window.opdTestHtml(directions)}${isFreeText ? '' : savedSchedule(directions).map(label =>
+        `<label class="ms-2"><input type="checkbox" checked disabled> ${window.opdTestHtml(label)}</label>`).join('')}</td>
+      <td>${window.opdTestHtml(item.quantity || item.qty || "—")}</td>
       <td><span class="opdt-occurrence-status ${status.className}">${window.opdTestHtml(status.label)}</span></td>
     </tr>`;
   }).join('');
@@ -25331,7 +25367,7 @@ window.opdTestViewMedicationBatch = function (index) {
         <div><span>ຈຳນວນ</span><strong>${batch.entries.length} ລາຍການ</strong></div>
         <div><span>ເວລາສັ່ງ</span><strong>${window.opdTestHtml(window.opdTestFormatExactOrderTime(batch.prescribedAt))}</strong></div>
       </div>
-      <table><thead><tr><th>#</th><th>ຢາ</th><th>ຫົວໜ່ວຍ</th><th>ວິທີໃຊ້</th><th>ຄັ້ງ/ມື້</th><th>ລາຍລະອຽດ</th><th>ສະຖານະ</th></tr></thead><tbody>${itemRows}</tbody></table>
+      <table><thead><tr><th>#</th><th>ຢາ</th><th>ຫົວໜ່ວຍ</th><th>ວິທີໃຊ້</th><th>ຄັ້ງ/ມື້</th><th>ລາຍລະອຽດ</th><th>ຈຳນວນລວມ</th><th>ສະຖານະ</th></tr></thead><tbody>${itemRows}</tbody></table>
     </div>`,
     confirmButtonText: 'ປິດ'
   });

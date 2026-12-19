@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { createCatalogDraft, updateCatalogDraft, invalidCatalogDraftIndex, calculateQuantity, syncCatalogDraftValues } from '../src/medicationDraftRows.js';
+import { savedSchedule, createCatalogDraft, updateCatalogDraft, invalidCatalogDraftIndex, calculateQuantity, syncCatalogDraftValues } from '../src/medicationDraftRows.js';
 import { prepareNativeLines } from '../src/nativePrescriptionSubmit.js';
 
 const catalog = { name: 'Amlodipine 5 mg', id: 'drug-1', source: 'database' };
@@ -49,3 +49,13 @@ const templated = createCatalogDraft({ name: 'Amlodipine 5 mg' }, { dose: '5 mg'
 assert.equal(updateCatalogDraft(templated, 'duration', '14 days').quantity, '');
 assert.equal(updateCatalogDraft(updateCatalogDraft(templated, 'quantity', '20'), 'duration', '14 days').quantity, '20');
 console.log('Medication draft row checks passed');
+
+let scheduled = createCatalogDraft({...catalog, unitCode:'TAB'}, {dose:'2',route:'PO',duration:'3'});
+for (const period of ['ແລງ','ສວາຍ']) scheduled = updateCatalogDraft(scheduled,'period',period);
+scheduled = updateCatalogDraft(scheduled,'meal','ຫຼັງອາຫານ');
+assert.equal(scheduled.quantity,'12');
+assert.equal(scheduled.frequency,'BID');
+assert.equal(invalidCatalogDraftIndex([updateCatalogDraft(scheduled,'frequency','OD')]),0);
+const [saved] = prepareNativeLines([{...scheduled,prescriptionItemId:'SYN-2'}]);
+assert.deepEqual(savedSchedule(saved.instructions),['ຫຼັງອາຫານ','ສວາຍ','ແລງ']);
+assert.deepEqual(savedSchedule(nativeLine.instructions),[]);
