@@ -1,3 +1,4 @@
+import { createPatientLookupAjax } from './patientLookup.js';
 import { readQueuePdfs } from './opdQueueLis.js';
 import { watchVisitResults, paintServiceCounts } from './opdVisitResults.js';
 import { readPatientScopedRows } from './clinicalReads.js';
@@ -268,7 +269,6 @@ let systemSettings = {
 };
 let servicesDataStore = [];
 let locationsDataStore = [];
-let allPatientsList = [];
 let vaccinesMasterList = [];
 let activeOrgsList = [];
 let drugsMasterList = [];
@@ -3459,12 +3459,18 @@ $(document).ready(async function () {
       }
     });
 
-    $('#a_patient').select2({ dropdownParent: $('#apptModal'), placeholder: "-- ຄົ້ນຫາຄົນເຈັບ --", allowClear: true }).on('change', function () {
+    const patientLookupAjax = createPatientLookupAjax({
+      client: supabaseClient, table: () => dbTable('Patients'), getSession: () => currentUser,
+      normalizeOldId: value => window.normalizePatientCode(value),
+    });
+    const patientLookupOptions = { ajax: patientLookupAjax, width: '100%',
+      language: { errorLoading: () => 'ບໍ່ສາມາດໂຫຼດຄົນເຈັບໄດ້ — ກະລຸນາຄົ້ນຫາອີກຄັ້ງ' } };
+    $('#a_patient').select2({ ...patientLookupOptions, dropdownParent: $('#apptModal'), placeholder: "-- ຄົ້ນຫາຄົນເຈັບ --", allowClear: true }).on('change', function () {
       let d = $(this).select2('data');
       if (d && d.length > 0 && d[0].id) {
         $('#a_target_id').val(d[0].id);
         let txt = d[0].text;
-        $('#a_target_name').val(txt.includes(' - ') ? txt.split(' - ')[1] : txt);
+        $('#a_target_name').val(d[0].patientName ?? (txt.includes(' - ') ? txt.slice(txt.indexOf(' - ') + 3) : txt));
       } else {
         $('#a_target_id').val('');
         $('#a_target_name').val('');
@@ -3483,12 +3489,12 @@ $(document).ready(async function () {
       }
     });
 
-    $('#pv_patient').select2({ dropdownParent: $('#patientVacModal'), placeholder: "-- ຄົ້ນຫາຄົນເຈັບ --", allowClear: true }).on('change', function () {
+    $('#pv_patient').select2({ ...patientLookupOptions, dropdownParent: $('#patientVacModal'), placeholder: "-- ຄົ້ນຫາຄົນເຈັບ --", allowClear: true }).on('change', function () {
       let d = $(this).select2('data');
       if (d && d.length > 0 && d[0].id) {
         $('#pv_patient_id').val(d[0].id);
         let txt = d[0].text;
-        $('#pv_patient_name').val(txt.includes(' - ') ? txt.split(' - ')[1] : txt);
+        $('#pv_patient_name').val(d[0].patientName ?? (txt.includes(' - ') ? txt.slice(txt.indexOf(' - ') + 3) : txt));
       } else {
         $('#pv_patient_id').val('');
         $('#pv_patient_name').val('');
@@ -3745,7 +3751,7 @@ window.doLogin = async function () {
       title: 'ສຳເລັດ!',
       text: `ຍິນດີຕ້ອນຮັບ, ${currentUser.name}`,
       icon: 'success',
-      timer: 2000,
+      toast: true, backdrop: false, position: 'top-end', timer: 1200,
       showConfirmButton: false
     });
 
@@ -4378,6 +4384,7 @@ window.getPostLoginView = function (perms) {
 };
 
 window.initApp = async function () {
+  $('#a_patient, #pv_patient').empty().append(new Option('', '')).val(null).trigger('change');
   onlinePresence.start(currentUser);
   try {
     $('#login-section').hide();
@@ -5001,12 +5008,6 @@ window.renderNotifications = function () { window.checkAlerts(); };
 
 window.preloadDropdownDataCallback = function (resolve) {
   let promises = [
-    window.fetchSupabaseRows('Patients', { select: '*', orderBy: 'Patient_ID', ascending: false }).then((data) => {
-      allPatientsList = (data || []).map(p => ({ id: p.Patient_ID, oldId: window.normalizePatientCode(p.Old_Patient_ID || ''), fullname: `${p.First_Name || ''} ${p.Last_Name || ''}`.trim() }));
-      let opts = '<option value=""></option>';
-      allPatientsList.forEach(p => { opts += `<option value="${p.id}">${p.id}${p.oldId ? ` / Old: ${p.oldId}` : ''} - ${p.fullname}</option>`; });
-      if (typeof jQuery !== 'undefined') { $('#a_patient').html(opts).trigger('change'); $('#pv_patient').html(opts).trigger('change'); }
-    }),
     supabaseClient.from(dbTable('Organizations')).select('Org_Code,Org_Name,Org_ID,Name').limit(9999).then(({ data }) => {
       activeOrgsList = [];
       (data || []).forEach(r => {

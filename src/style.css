@@ -25150,3 +25150,11 @@ body.opd-test-workspace-active #view-opd_test {
     &:disabled.is-none {border:1px dashed #c5cbd2 !important}
   }
 }
+
+/* In Simple mode DataTables leaves 16 visible columns. Clear legacy 11-column widths. */
+#view-opd #queueTable[data-mode="simple"] thead th:nth-child(n+6):nth-child(-n+12) {
+  width:auto !important;
+}
+#view-opd #queueTable[data-mode="simple"] tr > :is(th,td) {
+  display:table-cell !important;
+}

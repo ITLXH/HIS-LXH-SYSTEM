@@ -1,0 +1,4 @@
+# 2026-12-19 Login and OPD follow-up
+Request: reduce first signed-in load and restore 40% identity width.
+Release based on 6c8d88f (Pages rollback db8f0f17-9305-4c84-903f-e17fffb1d3f6). Use existing paged Select2 lookup for appointment/vaccine pickers instead of blocking startup on every patient. Clear prior selections, use a nonblocking greeting. Clear legacy OPD Simple vital widths and hidden cells. No database, Observe or IPD edits.
+Local path http://localhost:5173/opd with synthetic backend. Headless Edge 1908/1528/1440 px: 39.999/39.997/39.997%, 16 visible headers, 0 horizontal overflow. Login click to fixture row 308 ms. Live authenticated speed unmeasured. Auth, auth-session, security, clinical-reads, registry, startup picker, OPD persistence/departments/print/LIS/results, triage, notification boundary, login layout and isolated build passed. Production session unavailable in connected browser.
