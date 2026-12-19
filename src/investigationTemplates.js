@@ -67,17 +67,38 @@ export function renderInvestigationSheet(template, pageNumber, options = {}) {
   const selected = options.selected || [];
   const query = String(options.query || '').toLowerCase().trim();
   const rows = template.items.filter(item => item.page === pageNumber);
+  const byId = new Map();
+  for (const entry of options.catalog || []) {
+    const ref = entry.formReference;
+    if (ref?.templateId === template.id && !byId.has(ref.id)) byId.set(ref.id, entry);
+  }
+  // The imaging artwork repeats 63/64 in the preceding column. Keep the
+  // last active occurrence together with the remaining ultrasound choices.
+  const ultrasoundRows = new Map();
+  const choiceKey = item => JSON.stringify([item.number, item.name]);
+  if (options.interactive) {
+    for (const row of rows) {
+      if (row.type === 'ultrasound' && row.enabled !== false && row.number) {
+        ultrasoundRows.set(choiceKey(row), row);
+      }
+    }
+  }
   const overlay = rows.map(item => {
+    const canonical = item.type === 'ultrasound' && ultrasoundRows.get(choiceKey(item));
+    if (canonical && canonical !== item) {
+      return `<span aria-hidden="true" style="position:absolute;background:white;pointer-events:none;${position(item,page)}"></span>`;
+    }
     const isSelected = selected.some(name => itemMatches(item, name));
     const active = item.enabled !== false && (!options.restrictType || item.type === options.type);
     const matches = !query || `${item.number} ${item.name} ${item.baseName || ''}`.toLowerCase().includes(query);
-    const catalogItem = options.catalog?.find(row => row.formReference?.templateId === template.id && row.formReference?.id === item.id)
+    const catalogItem = byId.get(item.id)
       || options.catalog?.find(row => itemMatches(item, row.formReference?.name || row.name));
     const changed = !item.original || item.name !== item.baseName || item.number !== (item.originalNumber ?? item.number) || item.hiddenOriginal || item.originalPosition;
     const replacement = changed ? `<span class="it-replacement">${item.enabled === false ? '' : `${esc(item.number || '')}. ${esc(item.name)}`}</span>` : '';
     if (options.interactive && active && matches && catalogItem) {
-      return `<label class="it-row ${isSelected ? 'it-selected' : ''} ${query ? 'it-match' : ''}" style="${position(item,page)}" title="${esc(item.name)}">
-        ${replacement}<input aria-label="${esc(item.name)}" type="checkbox" ${isSelected ? 'checked' : ''} onchange="window.toggleEMRLabPickerSelection(${catalogItem.index},this.checked)"><span class="it-check">${isSelected ? '✓' : ''}</span></label>`;
+      const nativeMark = options.type === 'lab';
+      return `<label class="it-row ${nativeMark ? 'it-lab-choice' : isSelected ? 'it-selected' : ''} ${query ? 'it-match' : ''}" style="${position(item,page)}" title="${esc(item.name)}">
+        ${replacement}<input aria-label="${esc(item.name)}" type="checkbox" ${isSelected ? 'checked' : ''} data-catalog-index="${catalogItem.index}" onchange="window.toggleEMRLabPickerSelection(${catalogItem.index},this.checked)"><span aria-hidden="true" class="it-check">${nativeMark || isSelected ? '✓' : ''}</span></label>`;
     }
     return `<div class="it-row ${options.interactive && (!active || !matches) ? 'it-muted' : ''}" style="${position(item,page)}">${replacement}${isSelected && active ? '<span class="it-check">✓</span>' : ''}</div>`;
   }).join('');
@@ -88,15 +109,23 @@ export function renderInvestigationSheet(template, pageNumber, options = {}) {
     if (!value) return '';
     return `<span class="it-field" style="${position(field,page)}font-size:${field.fontSize || 11}pt">${esc(value)}</span>`;
   }).join('');
-  const sheet = `<section class="it-sheet" style="aspect-ratio:${page.width}/${page.height}" data-template-page="${pageNumber}"><img class="it-background" src="${esc(page.image)}" alt="${esc(template.title)} — ${pageNumber}" draggable="false">${masks}${overlay}${fields}</section>`;
+  const imaging = options.interactive && !options.fullPage && page.image === '/order-forms/imaging-1.png'
+    && rows.some(item => item.number == 63 && item.x > 390 && item.enabled !== false)
+    && rows.some(item => item.number == 63 && item.x < 390 && item.original && !item.originalPosition)
+    && !rows.some(item => item.x > 200 && item.x < 390 && item.y > 668 && ![63,64].includes(Number(item.number)));
+  // Cover the printed duplicate heading and checkbox edges, not the live right column.
+  const heading = imaging ? `<span style="position:absolute;background:white;${position({x:0,y:304,width:page.width,height:19.82},page)}"></span><span aria-hidden="true" style="position:absolute;background:white;${position({x:201,y:668,width:191,height:59},page)}"></span>
+    <span class="it-us-title" style="${position({x:399,y:306,width:181,height:16},page)}">Ultrasound</span>` : '';
+  const sheet = `<section class="it-sheet" style="aspect-ratio:${page.width}/${page.height}" data-template-page="${pageNumber}"><img class="it-background" src="${esc(page.image)}" alt="${esc(template.title)} — ${pageNumber}" draggable="false">${masks}${heading}${overlay}${fields}</section>`;
   if (!options.interactive || options.fullPage) return sheet;
-  const top = Math.max(0,Math.min(page.pickerTop ?? Math.min(...rows.map(row=>row.y))-20,...rows.map(row=>row.y)));
+  const top = imaging ? 304 : Math.max(0,Math.min(page.pickerTop ?? Math.min(...rows.map(row=>row.y))-20,...rows.map(row=>row.y)));
   const bottom = Math.min(page.height,Math.max(page.pickerBottom ?? 0,...rows.map(row=>row.y+row.height)));
   return `<div class="it-picker-crop" style="aspect-ratio:${page.width}/${bottom-top};width:min(100%,calc(var(--it-picker-content-height,65dvh) * ${page.width/(bottom-top)}))"><div style="position:absolute;left:0;right:0;top:-${top/(bottom-top)*100}%">${sheet}</div></div>`;
 }
 
 export const investigationSheetStyles = `
 .it-sheet{position:relative;width:100%;background:white;overflow:hidden;isolation:isolate}
+.it-us-title{position:absolute;display:grid;place-items:center;background:#cbf0ff;border-radius:6px;font:600 12px/1 Arial;color:#172535}
 .it-background{position:absolute;inset:0;width:100%;height:100%;object-fit:fill;z-index:-1}
 .it-row{position:absolute;margin:0;display:block;box-sizing:border-box;color:#111}
 label.it-row{cursor:pointer;border-radius:2px}label.it-row:hover{background:#0078d42b;outline:1px solid #0078d4}
@@ -104,6 +133,8 @@ label.it-row{cursor:pointer;border-radius:2px}label.it-row:hover{background:#007
 .it-row:focus-within{outline:2px solid #0078d4}.it-muted{background:#ffffffcc;pointer-events:none}
 .it-selected{background:#0078d417;outline:1px solid #0078d4}.it-match{background:#ffdf5f55}
 .it-check{position:absolute;left:0;top:0;color:#000;font:bold 11pt Arial;line-height:1}
+.it-lab-choice .it-check{inset:0;pointer-events:none;background:#0078d417;outline:1px solid #0078d4}
+.it-lab-choice input:not(:checked) + .it-check{visibility:hidden}
 .it-replacement{position:absolute;inset:0;padding-left:12px;background:#fff;font:9pt 'Phetsarath OT','Noto Sans Lao','Times New Roman',serif;overflow:hidden}
 .it-field{position:absolute;background:white;white-space:nowrap;overflow:hidden;color:#111;line-height:1.1;font-family:'Phetsarath OT','Noto Sans Lao',Arial,sans-serif}
 .it-picker-pages{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-items:start}
@@ -207,15 +238,15 @@ export function installInvestigationTemplates({ onChange = () => {}, canEdit = (
       const matches = relevant.map(item => ({item,entry:catalog.find(row => row.formReference?.templateId === template.id && row.formReference?.id === item.id) || catalog.find(row=>itemMatches(item,row.formReference?.name || row.name))})).filter(row=>row.entry);
       const unique = new Map(matches.map(row=>[row.entry.index,row]));
       extras.forEach(entry=>unique.set(entry.index,{entry,item:entry.formReference || entry}));
-      return `<style>${investigationSheetStyles}</style><div class="it-search-results">${[...unique.values()].map(({entry,item})=>`<label class="it-search-choice"><input type="checkbox" aria-label="${esc(entry.name)}" ${selected.includes(entry.name)?'checked':''} onchange="window.toggleEMRLabPickerSelection(${entry.index},this.checked)"><span>${esc(item.number || '')}${item.number?'. ':''}${esc(entry.name)}</span></label>`).join('')}</div>${!unique.size?'<p class="p-3">ບໍ່ພົບລາຍການກວດ</p>':''}`;
+      return `<style>${investigationSheetStyles}</style><div class="it-search-results">${[...unique.values()].map(({entry,item})=>`<label class="it-search-choice"><input type="checkbox" aria-label="${esc(entry.name)}" ${selected.includes(entry.name)?'checked':''} data-catalog-index="${entry.index}" onchange="window.toggleEMRLabPickerSelection(${entry.index},this.checked)"><span>${esc(item.number || '')}${item.number?'. ':''}${esc(entry.name)}</span></label>`).join('')}</div>${!unique.size?'<p class="p-3">ບໍ່ພົບລາຍການກວດ</p>':''}`;
     }
     const selectedPage=Math.min(window.investigationPickerPage || 1,template.pages.length);
     const pages = template.pages.map((_,index) => {
       if(index+1!==selectedPage)return '';
       if (query && !relevant.some(row => row.page === index+1)) return '';
-      return renderInvestigationSheet(template,index+1,{interactive:true,catalog,selected,query});
+      return renderInvestigationSheet(template,index+1,{interactive:true,catalog,selected,query,type});
     }).join('');
-    return `<style>${investigationSheetStyles}</style><div class="it-picker-viewport">${pages}</div><nav class="it-pagination" aria-label="Order form pages">${template.pages.map((_,i)=>`<button type="button" class="btn btn-sm ${i+1===selectedPage?'btn-primary':'btn-outline-primary'}" onclick="window.selectInvestigationPage(${i+1})">ໜ້າ ${i+1}</button>`).join('')}</nav>${!relevant.length ? '<p class="p-3">ບໍ່ພົບລາຍການກວດ</p>' : ''}`;
+    return `<style>${investigationSheetStyles}</style><div class="it-picker-viewport" data-picker-page="${esc(type)}-${selectedPage}">${pages}</div><nav class="it-pagination" aria-label="Order form pages">${template.pages.map((_,i)=>`<button type="button" class="btn btn-sm ${i+1===selectedPage?'btn-primary':'btn-outline-primary'}" onclick="window.selectInvestigationPage(${i+1})">ໜ້າ ${i+1}</button>`).join('')}</nav>${!relevant.length ? '<p class="p-3">ບໍ່ພົບລາຍການກວດ</p>' : ''}`;
   };
   const editable = () => { if (!canEdit()) { window.alert('ບໍ່ມີສິດແກ້ໄຂການຕັ້ງຄ່າ'); return false; } return true; };
   const host = () => document.getElementById('investigationTemplateEditor');

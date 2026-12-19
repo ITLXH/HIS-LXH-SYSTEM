@@ -319,6 +319,7 @@
                   <span class="input-group-text bg-light"><i class="fas fa-search text-muted"></i></span>
                   <input type="search" class="form-control" id="opdTestMedicationSearch" placeholder="ຄົ້ນຫາຊື່ຢາ..." oninput="window.opdTestFilterMedicationCatalog(this.value)">
                 </div>
+                <button type="button" class="btn btn-link btn-sm d-none" id="opdTestMedicationManualButton" onclick="window.opdTestEnterCatalogName()">ພິມຊື່ຢາເອງ</button>
               </div>
               <nav class="opdt-med-catalog-filters" id="opdTestMedicationCatalogFilters" aria-label="ກັ່ນຕອງລາຍການຢາ">
                 <button type="button" class="is-active" data-med-filter="all" onclick="window.opdTestFilterMedicationCatalogBy('all')"><i class="fas fa-th-large"></i> ທັງໝົດ</button>
@@ -329,6 +330,9 @@
 
             <section class="emr-lis-panel opdt-med-order-panel">
               <div class="emr-lis-panel-header opdt-med-order-heading">
+                <button type="button" class="btn emr-his-btn-primary opdt-med-save-btn d-none" data-emr-action onclick="window.opdTestConfirmMedicationPicker(); return false;">
+                  <i class="fas fa-check me-1"></i>ບັນທຶກລາຍການຢາ
+                </button>
                 <div class="emr-lis-panel-title">
                   <i class="fas fa-file-prescription"></i>
                   <div>

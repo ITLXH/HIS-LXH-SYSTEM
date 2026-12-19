@@ -2997,14 +2997,40 @@ window.syncEMRLabPickerSelectionFromCurrentLabs = function () {
   currentEMRLabPickerSelection = window.normalizeEMRLabSelection(currentEMRLabs || []);
 };
 
+// Preserve the sheet, focus and scroll position when only selection changed.
+const investigationInputs = new WeakMap();
+
+function syncInvestigationSelection(append = false, changedName) {
+  const host = document.getElementById('labCheckboxContainer');
+  const sheet = host?.querySelector('.it-picker-viewport, .it-search-results');
+  const groups = investigationInputs.get(sheet);
+  if (!groups || !host.closest('#emrLabModal.queue-picker')) {
+    window.renderEMRLabPicker();
+    return;
+  }
+  const inputs = changedName ? groups.get(changedName) || [] : host.querySelectorAll('input[data-catalog-index]:checked');
+  const checked = !!changedName && currentEMRLabPickerSelection.includes(changedName);
+  for (const input of inputs) {
+    if (input.checked !== checked) input.checked = checked;
+    if (input.parentElement.classList.contains('it-lab-choice')) continue;
+    const row = input.closest('.it-row');
+    if (row && row.classList.contains('it-selected') !== checked) {
+      row.classList.toggle('it-selected', checked);
+      row.querySelector('.it-check').textContent = checked ? '✓' : '';
+    }
+  }
+  // Commit the check and the corresponding summary row in the same frame.
+  window.updateEMRLabPickerSummary(append);
+}
+
 window.removeEMRLabPickerSelectionAt = function (index) {
   if (index < 0 || index >= currentEMRLabPickerSelection.length) return;
-  currentEMRLabPickerSelection.splice(index, 1);
+  const [removed] = currentEMRLabPickerSelection.splice(index, 1);
   currentEMRLabPickerSelection = [...currentEMRLabPickerSelection];
-  window.renderEMRLabPicker();
+  syncInvestigationSelection(false, removed);
 };
 
-window.updateEMRLabPickerSummary = function () {
+window.updateEMRLabPickerSummary = function (append = false) {
   const summaryHost = document.getElementById('emrLabSelectedSummary');
   const countHost = document.getElementById('emrLabPickerSelectedCount');
   if (countHost) countHost.textContent = currentEMRLabPickerSelection.length;
@@ -3019,7 +3045,7 @@ window.updateEMRLabPickerSummary = function () {
     return;
   }
 
-  summaryHost.innerHTML = `<div class="emr-lis-summary-list">${currentEMRLabPickerSelection.map((name, index) => {
+  const summaryRow = (name, index) => {
     const match = labsMasterList.find(lab => lab.name === name);
     const safeName = window.escapeEmrPickerHtml(name);
     const safeDesc = window.escapeEmrPickerHtml(match?.desc || 'ພ້ອມສົ່ງກວດ');
@@ -3032,7 +3058,14 @@ window.updateEMRLabPickerSummary = function () {
         <i class="fas fa-times"></i>
       </button>
     </div>`;
-  }).join('')}</div>`;
+  };
+  const list = summaryHost.querySelector('.emr-lis-summary-list');
+  const last = currentEMRLabPickerSelection.length - 1;
+  if (append && list && list.childElementCount === last) {
+    list.insertAdjacentHTML('beforeend', summaryRow(currentEMRLabPickerSelection[last], last));
+  } else {
+    summaryHost.innerHTML = `<div class="emr-lis-summary-list">${currentEMRLabPickerSelection.map(summaryRow).join('')}</div>`;
+  }
 };
 
 window.toggleEMRLabPickerSelection = function (index, checked) {
@@ -3045,14 +3078,14 @@ window.toggleEMRLabPickerSelection = function (index, checked) {
   else selected.delete(name);
   currentEMRLabPickerSelection = Array.from(selected);
 
-  window.renderEMRLabPicker();
+  syncInvestigationSelection(checked, name);
 };
 
 window.filterEMRLabPicker = function (query) {
   currentEMRLabSearchQuery = String(query || '').trim().toLowerCase();
   window.renderEMRLabPicker();
 };
-window.clearInvestigationSelection=function(){currentEMRLabPickerSelection=[];window.renderEMRLabPicker();};
+window.clearInvestigationSelection=function(){currentEMRLabPickerSelection=[];syncInvestigationSelection();};
 window.selectInvestigationPage=function(page){window.investigationPickerPage=page;window.renderEMRLabPicker();};
 
 window.renderEMRLabOrderFormPages = function (groups) {
@@ -3151,10 +3184,20 @@ window.renderEMRLabPicker = function () {
   if (useOrderForm && window.renderInvestigationPicker) {
     const pageScrolls = new Map([...host.querySelectorAll('[data-picker-page]')].map(page => [page.dataset.pickerPage,page.scrollTop]));
     const catalog = labsMasterList.map((item, index) => ({ ...item, index, type: window.opdTestInvestigationTypeForItem(item) }));
+    // The imaging sheet is shared. Keep original master indices for checkbox handlers.
     const type = window.opdTestInvestigationPickerType;
-    // Imaging shares a paper template. Keep master indices when narrowing the choices.
-    const choices = host.closest('[data-queue-picker]') ? catalog.filter(item => item.type === type) : catalog;
+    const choices = quickOrderOrigin?.marker ? catalog.filter(item => item.type === type) : catalog;
     host.innerHTML = window.renderInvestigationPicker(choices, currentEMRLabPickerSelection, type, currentEMRLabSearchQuery);
+    const sheet = host.querySelector('.it-picker-viewport, .it-search-results');
+    if (sheet) {
+      const groups = new Map();
+      for (const input of host.querySelectorAll('input[data-catalog-index]')) {
+        const name = catalog[input.dataset.catalogIndex]?.name?.trim();
+        if (!groups.has(name)) groups.set(name, []);
+        groups.get(name).push(input);
+      }
+      investigationInputs.set(sheet, groups);
+    }
     host.querySelectorAll('[data-picker-page]').forEach(page => { page.scrollTop = pageScrolls.get(page.dataset.pickerPage) || 0; });
     window.updateEMRLabPickerSummary();
     return;
@@ -4609,13 +4652,19 @@ window.loadView = function (v, options = {}) {
   if (
     document.body.classList.contains('opd-test-workspace-active') &&
     routeTarget.view !== 'opd_test' &&
-    window.opdTestState?.unsaved &&
+    (window.opdTestState?.unsaved || quickOrderOrigin) &&
     !options.skipOpdTestGuard
   ) {
     window.opdTestRequestExit?.(routeTarget.view, options);
     return;
   }
   v = routeTarget.view;
+  const queue = document.getElementById('view-opd');
+  const quickOrder = v === 'opd_test' && options.quickOrder === true;
+  const returning = document.body.classList.contains('opd-quick-open') && v === 'opd';
+  document.body.classList.toggle('opd-quick-open', quickOrder);
+  if (queue) queue.inert = quickOrder;
+  if (quickOrderOrigin) document.getElementById('partial-navbar')?.toggleAttribute('inert', quickOrder);
   const queueTvFullscreen = v === 'queue_ticket_display' && window.location.pathname === routeTarget.path &&
     new URLSearchParams(window.location.search).get('fullscreen') === '1';
   closeOpdTicketWorkspace();
@@ -4659,7 +4708,7 @@ window.loadView = function (v, options = {}) {
   let views = ['dashboard', 'report', 'visit_history', 'patients', 'offline_sticker', 'settings_hub', 'settings', 'investigation_templates', 'staff', 'manpower', 'printer_settings', 'orgs', 'triage', 'opd', 'opd_test', 'opd_observation', 'opd_observation_list', 'users', 'services', 'locations', 'appointments', 'ipd_ward_bed', 'ipd_inpatient_list', 'ipd_chart', 'ipd_config', 'vaccines', 'vaccine_master', 'drugs', 'labs', 'activity_log', 'backup', 'public-queue'];
   views.push(...opdTicketViews);
   views.forEach(n => {
-    if (n === v) $('#view-' + n).show();
+    if (n === v || (quickOrder && n === 'opd')) $('#view-' + n).show();
     else $('#view-' + n).hide();
   });
   window.applyHisRouteModeLabels?.(routeTarget);
@@ -4721,10 +4770,18 @@ window.loadView = function (v, options = {}) {
       $('#opdStartDate').val(window.getLocalStr(today));
       $('#opdEndDate').val(window.getLocalStr(today));
     }
-    _runLoad(() => window.loadQueue());
+    if (returning) {
+      const origin = quickOrderOrigin;
+
+      window.scrollTo(0, origin?.scroll || 0);
+      origin?.button?.focus({ preventScroll: true });
+      window.loadQueue();
+    } else _runLoad(() => window.loadQueue());
   }
+  if (!quickOrder && quickOrderOrigin) closeQueueDocument();
   if (v === 'opd_test') {
-    window.opdTestInit?.(options.queueTab, options.directPicker);
+    window.opdTestInit?.();
+    if (quickOrder) showQueueDocument();
   }
   if (v === 'opd_observation') {
     _runLoad(() => window.loadObservationPage());
@@ -7938,7 +7995,7 @@ window.openEMRLabModal = function () {
   if (document.getElementById('emrLabSearchInput')) document.getElementById('emrLabSearchInput').value = '';
   window.renderEMRLabPicker();
   if (document.activeElement) document.activeElement.blur();
-  $('#emrLabModal').modal('show');
+  if (!quickOrderOrigin?.marker) $('#emrLabModal').modal('show');
 };
 
 window.addLabToEMRList = async function () {
@@ -7954,6 +8011,7 @@ window.addLabToEMRList = async function () {
     return;
   }
 
+  if (quickOrderOrigin?.marker && (!window.Swal?.fire || !window.can('opd','edit') || window.opdTestOrderHistorySaving)) return;
   if (window.isOpdTestLabOrderFormMode?.() && window.Swal?.fire) {
     const selectedRows = selectedNames.map((name, index) => `<li><b>${index + 1}.</b><span>${window.opdTestHtml(name)}</span></li>`).join('');
     const confirmation = await window.Swal.fire({
@@ -7992,7 +8050,8 @@ window.addLabToEMRList = async function () {
   });
   window.emrLabPickerConfirmed = true;
   window.renderEMRLabTable();
-  $('#emrLabModal').modal('hide');
+  if (quickOrderOrigin?.marker) $('#emrLabModal').triggerHandler('hidden.bs.modal.opdtest');
+  else $('#emrLabModal').modal('hide');
 };
 
 window.renderEMRLabTable = function () {
@@ -10815,9 +10874,7 @@ window.triggerOpdTestNotification = function () {
 };
 
 window.openSelectedOpdEncounter = function (index, button) {
-  const visit = queueDataStore[index];
-  if (!visit || !window.can('opd','edit') || (button && button.closest('tr')?.dataset.visitId !== String(visit.visitId))) return;
-  window.openOPDTest(index, 'clinical');
+  return window.openOpdQueueOrderWorkspace(index, 'clinical', button);
 };
 
 window.triggerOpdQueuePublicCall = function (index) {
@@ -10839,6 +10896,150 @@ window.formatOpdQueueGender = function (gender) {
   if (/^(F|Female|ຍິງ)$/i.test(value)) return 'ຍິງ';
   return value || '—';
 };
+
+function returnFromQuickOrder(notice) {
+  const origin = quickOrderOrigin;
+  if (!origin) return;
+  Promise.resolve(notice).then(() => {
+    if (origin !== quickOrderOrigin || window.opdTestMedicationPickerDraft?.length) return;
+    if (window.opdTestState.unsaved) window.opdTestSaveDraft({ silent: true });
+    origin.dirty = false;
+    currentEMRLabPickerSelection = [];
+    window.opdTestRequestExit();
+  });
+}
+
+let quickOrderOrigin = null;
+
+function showQueueDocument() {
+  const origin = quickOrderOrigin;
+  const root = document.getElementById('view-opd_test');
+  const labels = { clinical: 'ບັນທຶກການກວດ / Clinical Encounter', lab: 'Lab', ultrasound: 'Ultrasound', xray: 'X-Ray', medication: 'Pharmacy' };
+  const title = root.querySelector('.opdt-emr-titlebar');
+  const heading = document.createElement('strong');
+  heading.id = 'queueDocumentTitle';
+  heading.textContent = labels[origin.requestedTab] + ' · Visit ' + origin.visit.visitId;
+  title.prepend(heading);
+  root.setAttribute('role','dialog');
+  root.setAttribute('aria-modal','true');
+  root.setAttribute('aria-labelledby', heading.id);
+  root.classList.toggle('queue-readonly', origin.readOnly);
+  origin.panel = root.querySelector('[data-opdt-order-panel].active');
+  if (origin.panel && origin.requestedTab !== 'clinical') {
+    const results = document.createElement('div');
+    results.id = 'queueResultDocument';
+    origin.panel.prepend(results);
+    origin.results = results;
+    renderQueueReports(window.opdTestState.orders);
+  }
+  root.scrollTop = root.querySelector('.opdt-emr-body').scrollTop = 0;
+  currentEMRLabPickerSelection = [];
+  if (!origin.readOnly && ['lab','ultrasound','xray'].includes(origin.requestedTab)) {
+    const picker = document.getElementById('emrLabModal');
+    origin.marker = document.createComment('OPD order picker');
+    picker.before(origin.marker);
+    origin.results.after(picker);
+    picker.removeAttribute('aria-hidden');
+    picker.classList.remove('modal','fade');
+    picker.classList.add('queue-picker');
+    root.classList.add('has-queue-picker');
+    picker.style.removeProperty('display');
+    void window.opdTestOpenLabPicker(origin.requestedTab);
+  }
+  root.querySelector('.opdt-emr-close').focus({preventScroll:true});
+  origin.keys = event => {
+    if (!quickOrderOrigin || window.Swal?.isVisible() || document.querySelector('.modal.show,.select2-container--open')) return;
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      window.opdTestRequestExit();
+    }
+    if (event.key !== 'Tab') return;
+    const items = [...root.querySelectorAll('button,input,select,textarea,a[href],[tabindex]')].filter(el => el.tabIndex >= 0 && !el.disabled && el.getClientRects().length);
+    const edge = event.shiftKey ? items[0] : items.at(-1);
+    if (document.activeElement === edge || !root.contains(document.activeElement)) {
+      event.preventDefault();
+      (event.shiftKey ? items.at(-1) : items[0])?.focus();
+    }
+  };
+  document.addEventListener('keydown', origin.keys);
+}
+
+function renderQueueReports(orders) {
+  const origin = quickOrderOrigin;
+  if (!origin?.results || origin.requestedTab === 'medication') return;
+  const rows = orders.filter(item => window.opdTestInvestigationTypeForItem(item) === origin.requestedTab);
+  origin.results.replaceChildren();
+  for (const original of rows) {
+    const item = original;
+    const report = item.report || item.findings || item.impression;
+    const url = window.opdTestSafeClinicalFileUrl(item.resultPdfUrl || item.resultUrl || item.fileUrl);
+    if (!report && !url) continue;
+    const details = document.createElement('details');
+    const heading = document.createElement('summary');
+    heading.textContent = 'ຜົນກວດ · ' + item.name;
+    details.append(heading);
+    if (report) {
+      const text = document.createElement('p');
+      text.textContent = report;
+      details.append(text);
+    }
+    if (url) details.addEventListener('toggle', () => {
+      if (details.open && !details.querySelector('iframe')) showQueueFile(origin, url, details);
+    });
+    origin.results.append(details);
+  }
+  if (origin.showResult && origin.results.firstElementChild) {
+    origin.results.firstElementChild.open = true;
+    origin.showResult = false;
+  }
+}
+
+async function showQueueFile(origin, url, container) {
+  const source = new URL(url, location.href);
+  if (source.origin === location.origin && source.pathname === '/api/lis/result-file') {
+    try {
+      const blob = await window.fetchHisResultBlob(url);
+      if (origin !== quickOrderOrigin) return;
+      url = URL.createObjectURL(blob);
+      (origin.files ||= []).push(url);
+    } catch (error) {
+      if (origin === quickOrderOrigin) window.opdTestSimpleAlert('ເປີດຜົນບໍ່ສຳເລັດ',error.message,'error');
+      return;
+    }
+  }
+  const frame = document.createElement('iframe');
+  frame.title = 'ຜົນກວດ';
+  frame.referrerPolicy = 'no-referrer';
+  if (!origin.files?.includes(url)) frame.setAttribute('sandbox','');
+  frame.src = url;
+  container.append(frame);
+  container.scrollIntoView({block:'nearest'});
+}
+
+function closeQueueDocument() {
+  window.opdTestStopLisPolling?.();
+  quickOrderOrigin.results?.remove();
+  quickOrderOrigin.files?.forEach(url => URL.revokeObjectURL(url));
+  const root = document.getElementById('view-opd_test');
+  document.removeEventListener('keydown',quickOrderOrigin.keys);
+  for (const attr of ['role','aria-modal','aria-labelledby']) root.removeAttribute(attr);
+  root.classList.remove('queue-readonly');
+  document.getElementById('queueDocumentTitle')?.remove();
+  if (quickOrderOrigin.marker) {
+    const picker = document.getElementById('emrLabModal');
+    $(picker).off('hidden.bs.modal.opdtest');
+    picker.classList.remove('queue-picker');
+    root.classList.remove('has-queue-picker');
+    picker.classList.add('modal','fade');
+    picker.setAttribute('aria-hidden','true');
+    quickOrderOrigin.marker.replaceWith(picker);
+    window.emrLabPickerConfirmed = false;
+    window.opdTestInvestigationPickerType = 'all';
+    currentEMRLabs = [];
+    currentEMRLabPickerSelection = [];
+  }
+  quickOrderOrigin = null;
+}
 
 function canReadPmcDelivery() {
   return ['doctor','admin'].includes(normalizeHisRole(currentUser?.role)) && window.can('opd','edit');
@@ -11014,14 +11215,21 @@ async function openQueuePdf(visit,files,patientFiles,orderButton) {
 }
 
 window.openOpdQueueOrderWorkspace = function (index, requestedTab, button, skipPdf = false) {
-  const validTabs = ['lab', 'ultrasound', 'xray', 'medication'];
+  const validTabs = ['clinical', 'lab', 'ultrasound', 'xray', 'medication'];
   if (!validTabs.includes(requestedTab) || !queueDataStore[Number(index)]) return;
-  const visit = queueDataStore[Number(index)];
-  if (!window.canUserAccessView('opd_test', currentUser?.permissions) || (button && button.closest('tr')?.dataset.visitId !== String(visit.visitId))) return;
+  if (button && button.closest('tr')?.dataset.visitId !== String(queueDataStore[index].visitId)) return;
+  if (quickOrderOrigin || !window.canUserAccessView('opd_test', currentUser?.permissions)) return;
+  const visit = queueDataStore[index];
   const reports = queuePdfs.get(visit);
-  const canOrder = window.can('opd','edit') && ['Waiting OPD','Calling OPD','Waiting Lab','Calling Lab'].includes(window.normalizeVisitStatus(visit.status));
-  if (!canOrder && !skipPdf && requestedTab === 'lab' && reports?.linked.length) return openQueuePdf(visit,reports.linked,[],button);
-  window.openOPDTest(Number(index), requestedTab, canOrder);
+  if (!skipPdf && requestedTab === 'lab' && reports?.linked.length && !window.can('opd','edit')) return openQueuePdf(visit,reports.linked,[],button);
+  const editable = window.can('opd', 'edit');
+  if (requestedTab === 'clinical' && !editable) return;
+  const active = ['Waiting OPD','Calling OPD','Waiting Lab','Calling Lab'].includes(window.normalizeVisitStatus(visit.status));
+  const readOnly = !editable || (!active && requestedTab !== 'clinical');
+  window.opdTestPendingOrderTab = requestedTab;
+  const showResult = requestedTab !== 'medication' && Number(button?.dataset.ready) > 0;
+  quickOrderOrigin = { button, scroll: window.scrollY, requestedTab, readOnly, visit, dirty: false, showResult };
+  window.openOPDTest(Number(index), true);
 };
 
 function opdVitalLevel(key, textValue) {
@@ -11559,7 +11767,7 @@ window.resolveVisitStatusFromDischarge = function (dischargeStatus) {
   return 'Completed';
 };
 
-window.openOPDTest = function (index, queueTab = '', directPicker = false) {
+window.openOPDTest = function (index, quickOrder = false) {
   const visit = queueDataStore[index];
   if (!visit) {
     window.Swal?.fire('ບໍ່ພົບຂໍ້ມູນ', 'ກະລຸນາໂຫຼດຄິວ OPD ໃໝ່ ແລ້ວເລືອກຄົນເຈັບອີກຄັ້ງ.', 'warning');
@@ -11568,8 +11776,7 @@ window.openOPDTest = function (index, queueTab = '', directPicker = false) {
   window.opdTestSelectedVisit = { ...visit };
   window.opdTestPatientSelectionMode = false;
   window.opdTestNeedsEncounterLoad = true;
-  window.loadView('opd_consultation', { path: '/opd/consultation', replace: true, force: true,
-    updateUrl: !queueTab, queueTab, directPicker });
+  window.loadView('opd_consultation', { path: '/opd/consultation', replace: true, force: true, updateUrl: !quickOrder, quickOrder });
 };
 
 window.openEMR = function (i) {
@@ -22264,7 +22471,7 @@ window.opdTestFocusSection = function (sectionId, focusId) {
 
 window.opdTestSelectOrderTab = function (requestedTab = 'clinical', focus = true) {
   const validTabs = ['clinical', 'lab', 'ultrasound', 'xray', 'medication'];
-  const tab = validTabs.includes(requestedTab) ? requestedTab : 'clinical';
+  const tab = quickOrderOrigin?.requestedTab || (validTabs.includes(requestedTab) ? requestedTab : 'clinical');
   const root = document.getElementById('view-opd_test');
   window.opdTestState.activeOrderTab = tab;
   if (root) root.dataset.opdtWorkspace = tab;
@@ -22285,7 +22492,7 @@ window.opdTestSelectOrderTab = function (requestedTab = 'clinical', focus = true
     panel.classList.toggle('active', active);
     panel.hidden = !active;
   });
-  if (tab === 'medication' && window.opdTestEnsureInlineMedicationPicker?.()) {
+  if (tab === 'medication' && !quickOrderOrigin?.readOnly && window.opdTestEnsureInlineMedicationPicker?.()) {
     const visit = window.opdTestSelectedVisit;
     const visitKey = String(visit?.visitId || visit?.rowIdx || visit?.id || 'new');
     if (root.dataset.opdtMedicationVisit !== visitKey) {
@@ -22999,7 +23206,8 @@ window.opdTestMarkDirty = function () {
   const marker = document.getElementById('opdTestUnsaved');
   if (marker) marker.hidden = false;
   window.opdTestSetSaveStatus('unsaved', 'ຍັງບໍ່ບັນທຶກ');
-  window.opdTestScheduleAutosave();
+  if (quickOrderOrigin?.requestedTab === 'clinical') quickOrderOrigin.dirty = true;
+  else window.opdTestScheduleAutosave();
 };
 
 window.opdTestRequiredMissing = function () {
@@ -23830,6 +24038,7 @@ window.opdTestPersistVisit = async function () {
 
 window.opdTestRequestExit = function (target = 'opd', options = {}) {
   const state = window.opdTestState;
+  if (quickOrderOrigin && (state.submitting || state.medicationSaveBusy || window.opdTestOrderHistorySaving)) return;
   const leave = () => {
     window.opdTestStopLisPolling?.();
     if (state.locked) {
@@ -23856,6 +24065,21 @@ window.opdTestRequestExit = function (target = 'opd', options = {}) {
     window.opdTestPatientSelectionMode = ['opd', 'opd_test', 'opd_consultation'].includes(target);
     window.loadView?.(target, { ...options, skipOpdTestGuard: true });
   };
+  if (quickOrderOrigin && !state.locked && (quickOrderOrigin.dirty || window.opdTestMedicationPickerDraft?.length || currentEMRLabPickerSelection?.length)) {
+    const origin = quickOrderOrigin;
+    window.Swal.fire({
+      title: 'ອອກກ່ອນບັນທຶກ?',
+      text: 'ຂໍ້ມູນທີ່ຍັງບໍ່ຢືນຢັນຈະບໍ່ຖືກສົ່ງ.',
+      showCancelButton: true, focusCancel: true, confirmButtonText: 'ອອກ', cancelButtonText: 'ສືບຕໍ່ແກ້ໄຂ'
+    }).then(result => {
+      if (result.isConfirmed && origin === quickOrderOrigin) {
+        clearTimeout(state.autoSaveTimer);
+        state.unsaved = false;
+        leave();
+      }
+    });
+    return;
+  }
   if (state.locked || !state.unsaved) {
     leave();
     return;
@@ -23881,6 +24105,7 @@ window.opdTestRequestExit = function (target = 'opd', options = {}) {
 
 // Sign-off: only the fields marked required on the simplified form can block completion.
 window.opdTestCompleteVisit = function () {
+  if (quickOrderOrigin && (quickOrderOrigin.readOnly || quickOrderOrigin.requestedTab !== 'clinical')) return;
   const state = window.opdTestState;
   if (state.locked || state.submitting) return;
 
@@ -24325,7 +24550,7 @@ window.opdTestShowOrdersSavedAlert = function (orders, options = {}) {
     <small><i class="fas fa-calendar-check"></i> ເວລານັດກວດ: ${window.opdTestHtml(window.opdTestFormatInvestigationTime(order.scheduledAt || order.orderedAt))}</small>
   </div>`).join('');
   if (window.Swal?.fire) {
-    window.Swal.fire({
+    return window.Swal.fire({
       icon: 'success',
       title: 'ບັນທຶກ Order ແລ້ວ',
       html: `<div class="opdt-saved-order-alert">${rows}</div><p class="opdt-saved-order-hint">ກົດ “ເພີ່ມລາຍການກວດ” ອີກຄັ້ງເພື່ອສ້າງ Order ໃໝ່.</p>`,
@@ -24688,6 +24913,20 @@ window.opdTestBuildInstructionFromDetails = function () {
   instruction.focus();
 };
 
+window.opdTestEnterCatalogName = async function () {
+  const origin = quickOrderOrigin;
+  if (origin?.requestedTab !== 'medication' || origin.readOnly || !window.can('opd','edit')) return;
+  const {isConfirmed, value} = await window.Swal.fire({
+    title: 'ພິມຊື່ຢາເອງ', input: 'text', showCancelButton: true,
+    confirmButtonText: 'ຄົ້ນຫາໃນລາຍການຢາ', cancelButtonText: 'ຍົກເລີກ'
+  });
+  if (!isConfirmed || origin !== quickOrderOrigin) return;
+  const search = document.getElementById('opdTestMedicationSearch');
+  search.value = value.trim();
+  window.opdTestFilterMedicationCatalogBy('all');
+  search.focus();
+};
+
 window.opdTestSelectMedicationCatalog = async function (index) {
   if (window.opdTestState.locked || window.opdTestState.submitting) return;
   const item = window.opdTestMedicationPickerCatalog[index];
@@ -24891,6 +25130,7 @@ window.opdTestOpenMedicationPicker = async function (editIndex = -1) {
 };
 
 window.opdTestConfirmMedicationPicker = async function () {
+  if (quickOrderOrigin && (quickOrderOrigin.readOnly || quickOrderOrigin.requestedTab !== 'medication')) return;
   const state = window.opdTestState;
   if (state.locked) return;
   const submission = window.opdNativePrescriptionSubmit;
@@ -25479,7 +25719,17 @@ window.opdTestSafeClinicalFileUrl = function (value) {
 window.opdTestViewExternalResultBatch = function (index) {
   const batch = window.opdTestInvestigationBatchForIndex(index);
   if (!batch?.entries.length || !window.Swal?.fire) return;
+  if (quickOrderOrigin?.results) {
+    renderQueueReports(batch.entries.map(entry => entry.item));
+    const report = quickOrderOrigin.results.querySelector('details');
+    if (report) {
+      report.open = true;
+      report.scrollIntoView({block:'nearest'});
+    } else quickOrderOrigin.results.textContent = 'ຍັງບໍ່ມີລາຍງານຜົນ';
+    return;
+  }
   const rows = batch.entries.map(({ item }, itemIndex) => {
+
     const status = window.opdTestRisStatusMeta(item);
     const report = item.report || item.findings || item.impression || '';
     const resultUrl = window.opdTestSafeClinicalFileUrl(item.resultPdfUrl || item.resultUrl || item.fileUrl);
@@ -25862,6 +26112,7 @@ window.opdTestBuildLocalLabFallback = function () {
 };
 
 window.opdTestOpenLabPicker = async function (requestedType = 'lab', options = {}) {
+  if (quickOrderOrigin && (quickOrderOrigin.readOnly || quickOrderOrigin.requestedTab !== requestedType)) return;
   if (!window.can('opd','edit')) return;
   if (window.opdTestState.locked) return;
   const state = window.opdTestState;
@@ -25884,21 +26135,13 @@ window.opdTestOpenLabPicker = async function (requestedType = 'lab', options = {
   }
   window.emrLabPickerConfirmed = false;
   const requestVisit=window.opdTestSelectedVisit,requestUser=currentUser;
-  const modal = document.getElementById('emrLabModal');
-  modal.toggleAttribute('data-queue-picker', !!options.fromQueue);
-  if (options.fromQueue) {
-    const title = document.getElementById('emrLabModalTitleText');
-    title.textContent = [pickerMeta.title, requestVisit.patientName, requestVisit.patientId, requestVisit.visitId].filter(Boolean).join(' · ');
-  }
   let savedBatchTime=null,savedBatchId='',savedBatchSignature='';
   $('#emrLabModal').off('hidden.bs.modal.opdtest').on('hidden.bs.modal.opdtest', async function () {
-    modal.removeAttribute('data-queue-picker');
     if (!window.emrLabPickerConfirmed) {
       currentEMRLabs = [];
       window.opdTestEditingInvestigationBatch = null;
       window.opdTestInvestigationPickerType = 'all';
       window.opdTestRenderLegacyOrders();
-      if (options.fromQueue && requestVisit === window.opdTestSelectedVisit && requestUser === currentUser) window.opdTestRequestExit();
       return;
     }
     const priorityValue = window.opdTestEditingInvestigationBatch?.priorityValue
@@ -25949,7 +26192,7 @@ window.opdTestOpenLabPicker = async function (requestedType = 'lab', options = {
       } catch(error) {
         window.emrLabPickerConfirmed=false;
         window.opdTestSimpleAlert('ບັນທຶກບໍ່ສຳເລັດ',error.message || 'ກະລຸນາລອງໃໝ່','error');
-        if(requestVisit===window.opdTestSelectedVisit && requestUser===currentUser)$('#emrLabModal').modal('show');
+        if(!quickOrderOrigin?.marker && requestVisit===window.opdTestSelectedVisit && requestUser===currentUser)$('#emrLabModal').modal('show');
         return;
       } finally {window.opdTestOrderHistorySaving=false;}
       if (editBatch) {
@@ -25961,7 +26204,7 @@ window.opdTestOpenLabPicker = async function (requestedType = 'lab', options = {
       state.results = [];
       window.opdTestMarkDirty();
       window.opdTestRefreshSimple();
-      window.opdTestShowOrdersSavedAlert(newOrders, { edited: false });
+      returnFromQuickOrder(window.opdTestShowOrdersSavedAlert(newOrders, { edited: false }));
     } else {
       window.opdTestRenderLegacyOrders();
     }
@@ -26344,15 +26587,19 @@ window.opdTestBeforeUnloadHandler = function (event) {
 window.addEventListener('beforeunload', window.opdTestBeforeUnloadHandler);
 
 // Initial bootstrap for the legacy EMR layout.
-window.opdTestInit = function (queueTab, directPicker) {
+window.opdTestInit = function () {
   const root = document.getElementById('view-opd_test');
   if (!root) return;
-  const pendingOrderTab = ['clinical', 'lab', 'ultrasound', 'xray', 'medication'].includes(queueTab)
-    ? queueTab
+  delete root.dataset.opdtMedicationVisit;
+  root.dataset.opdtMedicationReady = '';
+  window.opdTestMedicationPickerDraft = [];
+  window.opdTestEditingMedicationBatch = null;
+  window.opdTestRenderMedicationPickerDraft();
+  const pendingOrderTab = ['clinical', 'lab', 'ultrasound', 'xray', 'medication'].includes(window.opdTestPendingOrderTab)
+    ? window.opdTestPendingOrderTab
     : '';
   const shouldLoadEncounter = Boolean(window.opdTestSelectedVisit && window.opdTestNeedsEncounterLoad);
   if (shouldLoadEncounter) window.opdTestApplySelectedVisit();
-  root.classList.toggle('queue-pharmacy', !!directPicker && queueTab === 'medication');
   window.opdTestLoadHints();
   window.opdTestApplyHintsFromStorage();
   window.opdTestRenderDiagnosisOptions(shouldLoadEncounter);
@@ -26362,19 +26609,20 @@ window.opdTestInit = function (queueTab, directPicker) {
   window.opdTestPopulateInlineOrderCatalogs();
   window.opdTestState.editingMedicationIndex = -1;
   window.opdTestState.draftRestored = false;
-  const restored = window.opdTestRestoreDraft();
+  const restored = !quickOrderOrigin?.readOnly && window.opdTestRestoreDraft();
   window.opdTestApplyDept(document.getElementById('opdTestDeptPicker')?.value || '');
   window.opdTestState.disposition = document.getElementById('opdTestDischargeStatus')?.value || '';
   window.opdTestSwitchTab('clinical', false);
   window.opdTestSelectOrderTab(pendingOrderTab || window.opdTestState.activeOrderTab || 'clinical', false);
-  if (shouldLoadEncounter && directPicker && ['lab','ultrasound','xray'].includes(pendingOrderTab)) {
-    void window.opdTestOpenLabPicker(pendingOrderTab, { fromQueue: true });
-  }
+  window.opdTestPendingOrderTab = '';
   root.querySelectorAll('textarea').forEach(window.opdTestAutosizeTextarea);
   if (!root.dataset.opdtEventsBound) {
     root.dataset.opdtEventsBound = 'true';
+    // Quick Order selections are provisional. The close guard checks them
+    // separately, and they do not change the encounter until confirmed.
+    const pickerOnly = target => target.matches('#emrLabModal.queue-picker #labCheckboxContainer input[type="checkbox"], #emrLabSearchInput, #opdTestMedicationSearch');
     root.addEventListener('input', event => {
-      if (!event.target.matches('input, textarea, select')) return;
+      if (!event.target.matches('input, textarea, select') || pickerOnly(event.target)) return;
       if (event.target.matches('textarea')) window.opdTestAutosizeTextarea(event.target);
       window.opdTestMarkDirty();
       window.opdTestRefreshChecks();
@@ -26382,7 +26630,7 @@ window.opdTestInit = function (queueTab, directPicker) {
       if (window.opdTestState.activeTab === 'summary') window.opdTestRenderSummaryPreview();
     });
     root.addEventListener('change', event => {
-      if (!event.target.matches('input, textarea, select')) return;
+      if (!event.target.matches('input, textarea, select') || pickerOnly(event.target)) return;
       window.opdTestMarkDirty();
       if (event.target.id === 'opdTestDiagnosis') window.opdTestSyncDiagnosisState();
       window.opdTestRefreshChecks();

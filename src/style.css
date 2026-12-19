@@ -25158,16 +25158,6 @@ body.opd-test-workspace-active #view-opd_test {
 }
 
 /* OPD queue: the dot represents outstanding work, the number counts ready items. */
-#view-opd_test.queue-pharmacy[data-opdt-workspace="medication"] {
-  position:fixed;
-  inset:0;
-  z-index:1040;
-  background:white;
-  overflow:auto;
-  & .opdt-emr-page { padding:0 !important }
-  & .opdt-titlebar-workspace-tabs { display:none !important }
-  & .opdt-emr-titlebar::before { content:"Pharmacy · ສັ່ງຢາ"; color:white; font-weight:700 }
-}
 #view-opd #queueTable tbody td.opd-service .opd-queue-order-chip {
   background:transparent !important;
   & :is(svg,.queue-probe) { color:#0269ae !important }
@@ -25187,4 +25177,263 @@ body.opd-test-workspace-active #view-opd_test {
   & .queue-lab-slot:has(.lis-count:not([hidden]):not(.lis-failed)) button[data-service] {
     &::before, &.is-none::after { content:none }
   }
+}
+
+/* OPD consultation density. Keep content-driven heights for wrapped Lao text. */
+#view-opd_test .opdt-emr-page {
+  --grid-border: #dce1e7;
+  background: #f5f7fa;
+  padding: 4px;
+
+  & .opdt-emr-frame { max-width: none; border-color: var(--grid-border); box-shadow: none; }
+  & .opdt-emr-titlebar { background: white; padding: 0 6px; min-height: 34px; border-bottom: 1px solid var(--grid-border); }
+  & .opdt-emr-titlebar .opdt-titlebar-workspace-tabs {
+    border: 0;
+    border-radius: 0;
+    overflow-x: auto;
+    max-width: 100%;
+    & .opdt-titlebar-order-tabs {
+      display: flex;
+      flex: 0 0 auto;
+      min-width: 0;
+      border: 0;
+      background: transparent;
+    }
+    & .emr-his-titlebar-label { display: none; }
+    & [role="tab"] > i { display: inline-block; color: inherit; }
+    & [role="tab"][aria-selected="false"]:is(:hover,:focus-visible) { color: #153e60; background: #eef4f9; }
+  }
+  & :is(.emr-his-status-pill,.opdt-emr-close,.opdt-workspace-home,.opdt-titlebar-order-tab) {
+    background: white;
+    color: #1f2937;
+    border-color: var(--grid-border);
+    box-shadow: none;
+  }
+  & .opdt-emr-titlebar .opdt-titlebar-workspace-tabs [role="tab"] {
+    padding: 0 14px;
+    width: auto;
+    min-width: max-content;
+    flex: 0 0 auto;
+    min-height: 32px;
+    border: 0;
+    border-radius: 0;
+    border-bottom: 2px solid transparent;
+    box-shadow: none;
+    font-size: 12px !important;
+  }
+  & .opdt-emr-titlebar .opdt-titlebar-workspace-tabs [role="tab"][aria-selected="true"] {
+    background: white;
+    color: #155f99;
+    border-bottom-color: #1974b6;
+  }
+  & .opdt-titlebar-workspace-tabs [role="tab"] :is(i,span,strong,div,h2) {
+    color: inherit;
+    background: transparent;
+    line-height: 17px;
+    font-size: 12px !important;
+  }
+  & .opdt-workspace-home > div { display: flex; align-items: center; flex-wrap: wrap; gap: 0 6px; }
+  & .emr-his-banner { min-height: 50px; padding: 3px 8px; }
+  & :is(#opdTestPatientId,#opdTestPatientName,#opdTestPatientAllergy) {
+    font-weight: 700;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    overflow: visible;
+  }
+  & .emr-his-vital-tile { min-height: 37px; padding-block: 0; }
+  & .emr-his-vital-tile :is(.emr-his-vital-key,.emr-his-vital-val) { line-height: 18px; font-size: 12px !important; }
+  & .opdt-emr-body { padding: 3px; background: #f5f7fa; }
+  & .opdt-workspace-summary { padding: 2px 6px; min-height: 30px; }
+  & :is(#opdTestWorkspaceTitle,.opdt-clinical-column-heading,.opdt-clinical-column-heading span,.opdt-clinical-column-heading strong,h3,.opdt-med-order-heading strong) {
+    font-size: 12px !important;
+    line-height: 18px;
+    font-weight: 600;
+  }
+  & .opdt-paper-clinical-grid { row-gap: 3px; --bs-gutter-y: 0; }
+  & .opdt-emr-note-field { padding-block: 2px; }
+  & .opdt-emr-note-field textarea.form-control { padding: 3px 6px; min-height: 44px; }
+  & .opdt-emr-footer { padding: 3px 6px; }
+  & .emr-his-btn-ghost { border: 1px solid var(--grid-border); }
+  & .opdt-inline-order-header { padding: 2px 4px; margin-bottom: 3px; }
+  & .opdt-manual-investigation-quick { padding: 2px 4px; border: 0; }
+  & .opdt-manual-investigation-quick input { min-height: 32px; padding-block: 3px; }
+  & .opdt-inline-order-list {
+    gap: 0;
+    margin-block: 3px;
+    background: white;
+    & .emr-order-item { min-height: 31px; padding: 1px 4px; border-bottom: 1px solid var(--grid-border); }
+    & .emr-order-item-main { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 12px; }
+    & .emr-order-meta { margin: 0; }
+    & .emr-order-delete { min-height: 26px; height: 26px; padding: 2px; }
+  }
+  & :is(.opdt-order-total,.opdt-workspace-counts span) strong { background: #eef0f3; color: #1f2937; }
+  & .opdt-inline-order-list .emr-order-item + .emr-order-item { border-top: 0; }
+  & .opdt-emr-titlebar [role="tab"]:hover:not([aria-selected="true"]) { background: #eef0f3; }
+  & .opdt-emr-titlebar [role="tab"]:focus-visible { outline: 2px solid currentColor; outline-offset: -3px; }
+  & #opdTestMedicationDraftTable td:not(.opdt-med-row-actions) { white-space: normal; overflow-wrap: anywhere; }
+  & #opdTestMedicationDraftTable td:nth-child(3) { min-width: 80px; }
+  & #opdTestMedicationDraftTable td:nth-child(5) { min-width: 82px; }
+  & #opdTestMedicationDraftTable .opdt-med-draft-number { height: 22px; width: 22px; }
+  & #opdTestMedicationModal .opdt-med-order-heading { padding-block: 1px; min-height: 28px; }
+  & #opdTestMedicationModal .opdt-med-order-heading .opdt-med-save-btn { height: auto; min-height: 26px; padding-block: 2px; }
+  @media (min-width: 1100px) {
+    & #opdTestMedicationModal .opdt-med-picker-layout { grid-template-columns: minmax(246px, 23%) minmax(0, 1fr); }
+  }
+  & :is(th,td,.emr-order-item,.opdt-med-catalog-text) :is(span,small,strong,button,input,select) {
+    font-size: 11px !important;
+    line-height: 18px;
+  }
+}
+
+
+/* The queue owns one encounter surface. Keep other HIS routes unchanged. */
+body.opd-quick-open {overflow:hidden}
+body.opd-quick-open #view-opd_test[role="dialog"] {
+  position:fixed; inset:0; margin:auto; width:min(1440px,97vw); height:94dvh !important;
+  min-height:0 !important; background:white; border:1px solid #aab5c1; z-index:1035;
+  box-shadow:0 0 0 100vmax rgb(17 24 39 / 32%); overflow:auto;
+  & :is(.opdt-emr-page,.opdt-emr-frame) {
+    display:flex; flex-direction:column; padding:0; height:100%; min-height:0; background:#fff;
+  }
+  & .opdt-emr-frame > .opdt-emr-body {flex:1 1 auto; min-height:0; overflow:auto}
+  & .opdt-emr-frame > :not(.opdt-emr-body) {flex-shrink:0}
+  & :is(.opdt-titlebar-workspace-tabs,.opdt-emr-vitals-only,.opdt-visit-status-dropdown) {display:none !important}
+  & .opdt-emr-titlebar {display:flex; justify-content:space-between; padding:4px 12px}
+  & #queueDocumentTitle {font-size:14px !important; color:#1f2937}
+  & .emr-his-banner {flex-wrap:wrap; height:auto}
+  & .opdt-emr-frame :is(.card,.opdt-inline-order-section,fieldset,.opdt-emr-body) {background:white; border-radius:0; box-shadow:none}
+  & #queueResultDocument {
+    & summary {padding:6px 10px; background:#edf1f5; color:#173959; cursor:pointer}
+    & p {white-space:pre-wrap; padding:8px}
+    & iframe {width:100%; height:55dvh; border:1px solid #d7dde2}
+  }
+  & .opdt-workspace-summary {display:none !important}
+  & .opdt-workspace-counts {display:none !important}
+  &:not([data-opdt-workspace="clinical"]) .opdt-emr-footer {display:none !important}
+  & .opdt-emr-footer {background:white; border-top:1px solid #d6dce3}
+  & #opdTestMedicationDraftList {overflow-x:auto; min-width:0}
+  &.queue-readonly :is(.opdt-zone-order-btn,.opdt-manual-investigation,#opdTestMedicationPickerMount,[onclick*="Edit"],[onclick*="Remove"],[onclick*="Delete"]) {display:none !important}
+  & .opdt-order-tab-panel:has(.queue-picker) > :is(.opdt-zone-order-btn,.opdt-inline-order-header) {display:none !important}
+  & #queueResultDocument:not(:empty) + #emrLabModal.queue-picker .emr-lis-layout {height:max(400px, calc(100dvh - 275px))}
+  & #emrLabModal.queue-picker {
+    position:static !important; display:block !important; opacity:1 !important; height:auto; width:100%; overflow:visible; z-index:auto;
+    & .emr-lis-layout {min-height:0; height:max(420px, calc(100dvh - 230px))}
+    & .it-picker-viewport {min-height:0; height:100%}
+
+    & .emr-lis-panel {min-height:0; overflow:auto}
+    & .modal-dialog {max-width:none !important; width:100%; margin:0; transform:none; height:auto}
+    & .modal-content {border:none; box-shadow:none; height:auto; max-height:none}
+    & :is(.modal-header,[data-bs-dismiss]) {display:none !important}
+    & .modal-body {padding:0}
+    & .modal-footer {padding:2px}
+  }
+}
+/* Keep the original sheet and its checkbox overlays aligned while scrolling. */
+#view-opd_test #emrLabModal.queue-picker {
+
+  & div.it-row {background:transparent; pointer-events:none}
+  & label.it-row {z-index:1}
+  & label.it-row .it-check {pointer-events:none}
+  & label.it-row:has(input:focus-visible) {outline:2px solid #0861a6}
+  & label.it-row input {inset:0; min-height:0 !important; height:100% !important; padding:0 !important}
+}
+@media (min-width: 900px) {
+  body.opd-quick-open #view-opd_test[role="dialog"]:not(.queue-readonly):is(.has-queue-picker,[data-opdt-workspace="medication"]) {
+    width:100%; height:100dvh !important; box-shadow:none;
+    /* Isolate the changing draft from the full sheet and drug catalogue. */
+    & :is(.it-picker-viewport,.emr-lis-summary-panel,.opdt-med-order-panel,.opdt-med-catalog-panel) {
+      contain:layout paint;
+    }
+    & #opdTestMedicationCatalog .opdt-med-catalog-item {
+      content-visibility:auto;
+      contain-intrinsic-block-size:auto 30px;
+    }
+    &[data-opdt-workspace="medication"] .opdt-emr-frame {
+      grid-template-rows:auto auto minmax(0,1fr) auto auto;
+      & #opdTestMedicationPickerMount, & #opdTestMedicationModal.opdt-med-inline,
+      & #opdTestMedicationModal.opdt-med-inline :is(.modal-dialog,.modal-content,.modal-body,.opdt-med-picker-shell,.opdt-med-picker-layout) {display:contents !important}
+      & #opdTestMedicationModal.opdt-med-inline :is(.opdt-med-order-panel,.opdt-med-catalog-panel) {
+        height:100% !important; min-height:0 !important; min-width:0; max-height:none; overflow:auto; border-radius:2px;
+      }
+      & .opdt-med-order-panel {grid-area:1/1/-1/2}
+      & .opdt-med-catalog-panel {grid-area:3/2}
+      & #queueResultDocument {grid-area:4/2; max-height:18dvh; overflow:auto; font-size:12px; line-height:18px}
+      & #opdTestRxRows {grid-area:5/2}
+      & #opdTestMedicationModal :is(button,input:not([type=checkbox]),select) {min-height:26px !important; height:30px !important; padding-block:2px !important}
+    }
+    & .opdt-emr-frame {
+      display:grid !important; gap:4px 8px; padding:2px;
+      grid-template-columns:minmax(0,1fr) clamp(320px,32vw,600px);
+      grid-template-rows:auto auto 36px minmax(100px,1fr) auto auto auto auto 40px;
+    }
+    & .opdt-emr-frame :is(#queueDocumentTitle,.opdt-emr-titlebar,.emr-his-banner,.opdt-order-tab-panel.active) {
+      &, & *, & input::placeholder {font-size:12px !important; line-height:18px !important}
+    }
+    & .emr-his-banner {
+      & .emr-his-banner-photo:has(img[style*="display: none"]) {display:none}
+      & .emr-his-banner-name {white-space:normal; overflow-wrap:anywhere; font-weight:700}
+      & .emr-his-banner-chips {gap:1px 10px; margin:0}
+      & .emr-his-chip {padding:0; border:0; background:none; min-height:18px; height:auto; color:#475569}
+      & #opdTestPatientId {font-weight:700; color:#145884}
+      & .emr-his-allergy {padding:3px 6px; min-height:24px; white-space:normal; overflow-wrap:anywhere}
+    }
+    & .opdt-order-tab-panel.active {
+      & :is(.emr-lis-panel-header,.opdt-lis-results-header) {background:#eef2f6; padding:2px 6px; min-height:30px; gap:6px}
+      & :is(.emr-lis-panel-title > i,.emr-lis-summary-count,.emr-lis-panel-header button,.opdt-lis-results-header button) {height:26px !important; min-height:0 !important; min-width:26px; width:auto; padding:2px 5px !important; border-radius:3px}
+      & .emr-lis-summary-count {margin-right:auto}
+      & :is(.emr-lis-search-row,.opdt-manual-investigation) :is(input,button,.input-group-text) {height:32px !important; min-height:0 !important; padding:3px 7px !important}
+      & #emrLabSelectedSummary {padding:0; overflow:auto}
+      & .emr-lis-summary-list {display:block; padding:0; margin:0}
+      & .emr-lis-summary-item {
+        display:flex; align-items:center; gap:6px; margin:0; padding:2px 6px; border:0; border-bottom:1px solid #dde4ec; border-radius:0; box-shadow:none;
+        &:hover {background:#f5f8fb}
+      }
+      & .emr-lis-summary-text {flex:1; min-width:0; display:flex; align-items:baseline; justify-content:space-between; gap:8px}
+      & .emr-lis-summary-text > * {margin:0; white-space:normal; overflow-wrap:anywhere}
+      & .emr-lis-summary-text span {color:#53657a}
+      & .emr-lis-summary-remove {height:26px !important; min-height:0 !important; width:26px; padding:0 !important}
+      & #emrLabModal :is(.it-pagination button,#emrLabConfirmButton) {height:32px !important; min-height:0 !important; padding:3px 8px !important}
+    }
+    & .opdt-emr-titlebar {grid-area:1/2; padding:0 6px; min-height:28px !important}
+    & .emr-his-banner {grid-area:2/2; padding:3px; gap:4px; min-width:0}
+    & .emr-his-banner-main {min-width:0; flex:1 1 240px}
+    & .emr-his-banner-chips {flex-wrap:wrap}
+    & .opdt-emr-body, & .opdt-emr-body :has(.opdt-order-tab-panel.active), & .opdt-order-tab-panel.active {display:contents !important}
+    & .opdt-order-tab-panel.active {
+      & > * {grid-column:2; min-width:0}
+      & #emrLabModal.queue-picker, & #emrLabModal :is(.modal-dialog,.modal-content,.modal-body,.emr-lis-shell,.emr-lis-layout,section.emr-lis-panel,#labCheckboxContainer) {display:contents !important}
+      & #emrLabModal :is(.modal-content,.emr-lis-shell)::before,
+      & #emrLabModal :is(.modal-content,.emr-lis-shell)::after {display:none}
+      & #emrLabModal section.emr-lis-panel > .emr-lis-panel-header {display:none}
+      & #emrLabModal .emr-lis-search-row {grid-area:3/2; padding:0}
+      & #emrLabModal .it-pagination {grid-area:9/2; width:max-content; padding:0; justify-content:flex-start}
+      & #emrLabModal :is(.it-picker-viewport,.it-search-results,#labCheckboxContainer > p) {grid-area:1/1/-1/2; min-height:0; height:100%; max-height:none}
+      & #emrLabModal .it-picker-viewport {display:flex; align-items:center; overflow:hidden}
+      & #emrLabModal .it-picker-crop {max-width:100%; max-height:100%}
+      & #emrLabModal .emr-lis-summary-panel {grid-area:4/2; min-height:0; overflow:auto; contain:strict}
+      & #emrLabModal .modal-footer {grid-area:9/2; margin-left:135px; padding:0 !important; justify-content:stretch}
+      & #emrLabConfirmButton {width:100%; margin:0}
+      & #queueResultDocument {grid-row:5; max-height:24dvh; overflow:auto}
+      & .opdt-manual-investigation {grid-row:6; margin:0; padding:0}
+      & .opdt-inline-order-list {grid-row:7; overflow:auto; max-height:12dvh}
+      & .opdt-zone-results-panel {grid-area:8/2; margin:0; max-height:16dvh; overflow:auto}
+    }
+  }
+}
+
+body.opd-quick-open #view-opd_test:not(.queue-readonly) #opdTestMedicationModal .opdt-med-save-btn {
+  display:inline-flex !important;
+  order:1;
+  margin-left:auto;
+}
+body.opd-quick-open #view-opd_test:not(.queue-readonly) #opdTestMedicationModal {
+  & #opdTestMedicationManualButton { display:inline-flex !important; white-space:nowrap; color:#233850 }
+  & .emr-lis-search-row {display:flex; gap:4px; padding:4px}
+  & .emr-lis-search-row .input-group {min-width:0; flex:1}
+  & .opdt-med-order-heading {background:white; padding:3px 8px}
+  & .opdt-med-order-heading strong {display:flex; gap:8px; align-items:center}
+  & .opdt-med-order-heading .emr-lis-panel-title > i, & .opdt-med-catalog-icon {display:none}
+  & .opdt-med-catalog-item {display:flex; gap:6px; align-items:center; padding:3px 8px; min-height:32px}
+  & .opdt-med-catalog-text {flex:1; display:flex; align-items:center; justify-content:space-between; gap:6px; flex-wrap:wrap}
+  & .opdt-med-catalog-add {width:24px; height:24px; background:#146bb4; color:white; border-radius:3px; display:grid; place-items:center}
 }
