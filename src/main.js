@@ -1,3 +1,4 @@
+import { readPatientScopedRows } from './clinicalReads.js';
 import { installNativePrescriptionSubmit, prepareNativeLines, formatNativeLineError } from './nativePrescriptionSubmit.js';
 import { medicationDirectionOptions } from './medicationDirections.js';
 import { createPmcOrderReceiptNotice } from './pmcOrderReceiptNotice.js';
@@ -4201,6 +4202,15 @@ window.saveAuthSession = function (options = {}) {
 };
 
 window.clearAuthSession = function () {
+  window.clinicalLoadedRanges = {};
+  currentReportData = [];
+  currentVisitHistoryData = [];
+  for (const id of ['reportTable', 'visitHistoryTable']) {
+    const table = document.getElementById(id);
+    if (!table) continue;
+    if ($.fn.DataTable.isDataTable(table)) $(table).DataTable().destroy();
+    table.querySelector('tbody')?.replaceChildren();
+  }
   if (authSessionExpiryTimer) window.clearTimeout(authSessionExpiryTimer);
   authSessionExpiryTimer = null;
   try {
@@ -5871,15 +5881,17 @@ window.setReportRange = function (type) {
   window.fetchReportData();
 };
 
+window.clinicalLoadedRanges = {};
+window.clinicalReadFailureLabel = function (view, sDate, eDate) {
+  const loadedRange = window.clinicalLoadedRanges[view] || '—';
+  return `ໂຫຼດ ${sDate} - ${eDate} ບໍ່ສຳເລັດ; ຂໍ້ມູນທີ່ສະແດງ: ${loadedRange} — ກະລຸນາລອງອີກຄັ້ງ`;
+};
+
 window.fetchReportData = function () {
   let sDate = $('#repStartDate').val();
   let eDate = $('#repEndDate').val();
   if (!sDate || !eDate) return;
-  let d = new Date();
-  $('#repRefreshTime').text(`ອັບເດດ: ${d.getHours().toString().padStart(2, '0')}:${d.getMinutes().toString().padStart(2, '0')}`);
-  if ($.fn.DataTable.isDataTable('#reportTable')) { $('#reportTable').DataTable().destroy(); }
-  $('#reportTable tbody').html(window.getHospitalTableLoadingRow(9));
-  window._fetchReportData(sDate, eDate);
+  return window._fetchReportData(sDate, eDate);
 };
 
 // Pipeline helpers
@@ -6006,6 +6018,7 @@ window.buildPatientVisitSummaryData = async function (sDate, eDate) {
       .lte('Registration_Date', eDate)
       .not('Registration_Date', 'is', null)
       .order('Registration_Date', { ascending: false })
+      .order('Patient_ID', { ascending: true })
       .range(pStart, pStart + 999);
     if (pErr) throw pErr;
     if (!chunk || chunk.length === 0) break;
@@ -6024,6 +6037,7 @@ window.buildPatientVisitSummaryData = async function (sDate, eDate) {
       .lte('Date', visitRange.endIso)
       .not('Date', 'is', null)
       .order('Date', { ascending: false })
+      .order('Visit_ID', { ascending: true })
       .range(vStart, vStart + 999);
     if (vErr) throw vErr;
     if (!chunk || chunk.length === 0) break;
@@ -6041,11 +6055,9 @@ window.buildPatientVisitSummaryData = async function (sDate, eDate) {
 
   const extraPIds = [...new Set(visitsInRange.map(v => v.Patient_ID).filter(id => id && !patientMap[id]))];
   if (extraPIds.length > 0) {
-    for (let i = 0; i < extraPIds.length; i += 100) {
-      const chunk = extraPIds.slice(i, i + 100);
-      const { data: extra } = await supabaseClient.from(dbTable('Patients')).select('*').in('Patient_ID', chunk);
-      (extra || []).forEach(p => { patientMap[p.Patient_ID] = p; });
-    }
+    const extra = await readPatientScopedRows({ client: supabaseClient, table: dbTable('Patients'),
+      ids: extraPIds, select: '*', orderBy: 'Patient_ID' });
+    extra.forEach(p => { patientMap[p.Patient_ID] = p; });
   }
 
   const allPatients = Object.values(patientMap);
@@ -6063,15 +6075,9 @@ window.buildPatientVisitSummaryData = async function (sDate, eDate) {
     visitsByPatient[v.Patient_ID].push(v);
   });
 
-  for (let i = 0; i < allPIds.length; i += 100) {
-    const chunk = allPIds.slice(i, i + 100);
-    const { data: allV } = await supabaseClient.from(dbTable('Visits'))
-      .select('Patient_ID')
-      .in('Patient_ID', chunk);
-    const counts = {};
-    (allV || []).forEach(v => { counts[v.Patient_ID] = (counts[v.Patient_ID] || 0) + 1; });
-    Object.assign(visitCountMap, counts);
-  }
+  const allV = await readPatientScopedRows({ client: supabaseClient, table: dbTable('Visits'),
+    ids: allPIds, select: 'Patient_ID,Visit_ID', orderBy: 'Visit_ID' });
+  allV.forEach(v => { visitCountMap[v.Patient_ID] = (visitCountMap[v.Patient_ID] || 0) + 1; });
 
   return allPatients.map(p => {
     const candidateVisits = visitsByPatient[p.Patient_ID] || [];
@@ -6089,6 +6095,7 @@ window.buildPatientVisitSummaryData = async function (sDate, eDate) {
       time: visit ? visitDate.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : (p.Time || '-'),
       id: p.Patient_ID,
       name: `${p.First_Name || ''} ${p.Last_Name || ''}`.trim() || p.Patient_ID,
+      title: p.Title?.trim() || '—', birthDate: p.Date_of_Birth || '',
       displayName: `${p.Title || ''} ${p.First_Name || ''} ${p.Last_Name || ''}`.trim() || `${p.First_Name || ''} ${p.Last_Name || ''}`.trim() || p.Patient_ID,
       gender: p.Gender || '-',
       age: window.formatAgeFromDob(p.Date_of_Birth, p.Age) || '-',
@@ -6106,14 +6113,20 @@ window.buildPatientVisitSummaryData = async function (sDate, eDate) {
 };
 
 window._fetchReportData = async function (sDate, eDate) {
+  const requestUser = currentUser;
+  const ranges = window.clinicalLoadedRanges;
+  const isCurrent = () => ranges === window.clinicalLoadedRanges && Boolean(requestUser) && currentUser === requestUser
+    && $('#repStartDate').val() === sDate && $('#repEndDate').val() === eDate;
   try {
     const processed = await window.buildPatientVisitSummaryData(sDate, eDate);
+    if (!isCurrent()) return;
     window.renderReportPage(processed);
+    window.clinicalLoadedRanges.report = `${sDate} - ${eDate}`;
+    $('#repRefreshTime').text(`ອັບເດດ: ${new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })} (${sDate} - ${eDate})`);
     window.updateReportObservationStats(sDate, eDate);
   } catch (err) {
     console.error('Report Fetch Error:', err);
-    Swal.fire('Error', 'ບໍ່ສາມາດໂຫຼດຂໍ້ມູນລາຍງານໄດ້: ' + err.message, 'error');
-    window.renderReportPage([]);
+    if (isCurrent()) $('#repRefreshTime').text(window.clinicalReadFailureLabel('report', sDate, eDate));
   }
 };
 
@@ -6152,9 +6165,11 @@ window.renderReportPage = function (res) {
       <td data-order="${r.Registration_Date || ''}">${r.date}</td>
       <td>${r.time}</td>
       <td class="text-primary fw-bold" style="font-size:12px">${r.id}</td>
-      <td class="fw-bold">${r.name}</td>
+      <td>${escapeHisHtml(r.title)}</td>
+      <td class="fw-bold">${escapeHisHtml(r.name)}</td>
       <td>${r.gender}</td>
       <td>${r.age}</td>
+      <td data-order="${escapeHisHtml(r.birthDate)}">${escapeHisHtml(patientBirthLabel(r.birthDate))}</td>
       <td>${patientStatus}</td>
       <td>${departmentBadge}</td>
       <td style="min-width:300px;padding:6px 8px">${pipeline}</td>
@@ -6166,7 +6181,7 @@ window.renderReportPage = function (res) {
   $('#reportTable').DataTable({
     pageLength: 15,
     order: [[0, 'desc']],
-    columnDefs: [{ orderable: false, targets: [8, 9] }],
+    columnDefs: [{ orderable: false, targets: [10, 11] }],
     language: {
       search: "ຄົ້ນຫາ:", lengthMenu: "ສະແດງ _MENU_",
       info: "ສະແດງ _START_ ຫາ _END_ ຈາກ _TOTAL_ ລາຍການ",
@@ -6208,21 +6223,23 @@ window.fetchVisitHistoryData = function () {
   let eDate = $('#visitEndDate').val();
   if (!sDate || !eDate) return;
 
-  let d = new Date();
-  $('#visitRefreshTime').text(`ອັບເດດ: ${d.getHours().toString().padStart(2, '0')}:${d.getMinutes().toString().padStart(2, '0')}`);
-  if ($.fn.DataTable.isDataTable('#visitHistoryTable')) $('#visitHistoryTable').DataTable().destroy();
-  $('#visitHistoryTable tbody').html(window.getHospitalTableLoadingRow(10, 'ກຳລັງໂຫຼດປະຫວັດ...'));
-  window._fetchVisitHistoryData(sDate, eDate);
+  return window._fetchVisitHistoryData(sDate, eDate);
 };
 
 window._fetchVisitHistoryData = async function (sDate, eDate) {
+  const requestUser = currentUser;
+  const ranges = window.clinicalLoadedRanges;
+  const isCurrent = () => ranges === window.clinicalLoadedRanges && Boolean(requestUser) && currentUser === requestUser
+    && $('#visitStartDate').val() === sDate && $('#visitEndDate').val() === eDate;
   try {
     const processed = await window.buildPatientVisitSummaryData(sDate, eDate);
+    if (!isCurrent()) return;
     window.renderVisitHistoryPage(processed.filter(r => r.latestVisit));
+    window.clinicalLoadedRanges.history = `${sDate} - ${eDate}`;
+    $('#visitRefreshTime').text(`ອັບເດດ: ${new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })} (${sDate} - ${eDate})`);
   } catch (err) {
     console.error('Visit History Fetch Error:', err);
-    Swal.fire('Error', 'ບໍ່ສາມາດໂຫຼດຂໍ້ມູນປະຫວັດການກວດໄດ້: ' + err.message, 'error');
-    window.renderVisitHistoryPage([]);
+    if (isCurrent()) $('#visitRefreshTime').text(window.clinicalReadFailureLabel('history', sDate, eDate));
   }
 };
 
@@ -6359,9 +6376,11 @@ window.renderVisitHistoryPage = function (rows) {
       <td data-order="${row._sortDate || ''}">${row.date}</td>
       <td>${row.time}</td>
       <td class="text-primary fw-bold" style="font-size:12px">${row.id}</td>
-      <td class="fw-bold">${row.displayName || row.name}</td>
+      <td>${escapeHisHtml(row.title)}</td>
+      <td class="fw-bold">${escapeHisHtml(row.name)}</td>
       <td>${row.gender}</td>
       <td>${row.age}</td>
+      <td data-order="${escapeHisHtml(row.birthDate)}">${escapeHisHtml(patientBirthLabel(row.birthDate))}</td>
       <td>${visitCountBadge}</td>
       <td>${insuranceBadge}</td>
       <td>${departmentBadge}</td>
@@ -6373,7 +6392,7 @@ window.renderVisitHistoryPage = function (rows) {
   $('#visitHistoryTable').DataTable({
     pageLength: 15,
     order: [[0, 'desc']],
-    columnDefs: [{ orderable: false, targets: [9] }],
+    columnDefs: [{ orderable: false, targets: [11] }],
     language: {
       search: 'ຄົ້ນຫາ:',
       lengthMenu: 'ສະແດງ _MENU_',
@@ -6934,8 +6953,8 @@ window.setupPatientTableFilters = function (patientTable) {
     .off('.patientColumnFilter')
     .on('input.patientColumnFilter', function () {
       patientTable.column(3).search(window.normalizePatientCode($('#patientOldIdSearch').val()));
-      patientTable.column(4).search(($('#patientNameSearch').val() || '').trim());
-      patientTable.column(7).search(($('#patientPhoneSearch').val() || '').trim());
+      patientTable.column(5).search(($('#patientNameSearch').val() || '').trim());
+      patientTable.column(9).search(($('#patientPhoneSearch').val() || '').trim());
       window.clearTimeout(window.__patientFilterTimer);
       window.__patientFilterTimer = window.setTimeout(() => patientTable.draw(), 320);
     });
@@ -6973,13 +6992,13 @@ window.applyPatientRegistryFilters = function (query, request) {
     query = query.or(`Patient_ID.ilike.${code}%,Old_Patient_ID.ilike.${code}%`);
   } else {
     query = applyTokenFilter(query, request?.search?.value, [
-      'Patient_ID', 'Old_Patient_ID', 'First_Name', 'Last_Name',
+      'Patient_ID', 'Old_Patient_ID', 'Title', 'First_Name', 'Last_Name',
       'Phone_Number', 'Name_Org', 'Insurance_Company'
     ]);
   }
   query = applyTokenFilter(query, request?.columns?.[3]?.search?.value, ['Old_Patient_ID']);
-  query = applyTokenFilter(query, request?.columns?.[4]?.search?.value, ['First_Name', 'Last_Name']);
-  query = applyTokenFilter(query, request?.columns?.[7]?.search?.value, ['Phone_Number']);
+  query = applyTokenFilter(query, request?.columns?.[5]?.search?.value, ['First_Name', 'Last_Name']);
+  query = applyTokenFilter(query, request?.columns?.[9]?.search?.value, ['Phone_Number']);
 
   const fromDate = String($('#patientDateFrom').val() || '').trim();
   const toDate = String($('#patientDateTo').val() || '').trim();
@@ -6992,8 +7011,8 @@ window.patientRegistryHasFilters = function (request) {
   return Boolean(
     String(request?.search?.value || '').trim() ||
     String(request?.columns?.[3]?.search?.value || '').trim() ||
-    String(request?.columns?.[4]?.search?.value || '').trim() ||
-    String(request?.columns?.[7]?.search?.value || '').trim() ||
+    String(request?.columns?.[5]?.search?.value || '').trim() ||
+    String(request?.columns?.[9]?.search?.value || '').trim() ||
     $('#patientDateFrom').val() || $('#patientDateTo').val()
   );
 };
@@ -7008,13 +7027,13 @@ window.initPatientTable = function () {
   // its processing panel is the only loader visible during the first request.
   $('#patientTable tbody').empty();
   const selectFields = [
-    'Patient_ID', 'Old_Patient_ID', 'First_Name', 'Last_Name', 'Gender',
+    'Patient_ID', 'Old_Patient_ID', 'Title', 'First_Name', 'Last_Name', 'Gender',
     'Date_of_Birth', 'Age', 'Phone_Number', 'District', 'Province',
     'Name_Org', 'Insurance_Company', 'Drug_Allergy', 'Registration_Date', 'Time'
   ].join(', ');
   const sortColumns = [
-    'Registration_Date', 'Time', 'Patient_ID', 'Old_Patient_ID', 'First_Name',
-    'Gender', 'Date_of_Birth', 'Phone_Number', 'Province', 'Insurance_Company',
+    'Registration_Date', 'Time', 'Patient_ID', 'Old_Patient_ID', 'Title', 'First_Name',
+    'Gender', 'Date_of_Birth', 'Date_of_Birth', 'Phone_Number', 'Province', 'Insurance_Company',
     'Drug_Allergy', 'Patient_ID'
   ];
   const displayText = value => escapeHisHtml(String(value ?? '').trim() || '-');
@@ -7057,7 +7076,7 @@ window.initPatientTable = function () {
       const rangeStart = Math.max(Number(request.start) || 0, 0);
       const orderIndex = Number(request?.order?.[0]?.column ?? 2);
       const orderColumn = sortColumns[orderIndex] || 'Patient_ID';
-      const ascending = request?.order?.[0]?.dir === 'asc';
+      const ascending = (request?.order?.[0]?.dir === 'asc') !== (orderIndex === 7);
       const pageKey = JSON.stringify([
         String(request.search?.value || ''), request.columns?.map(column => String(column.search?.value || '')),
         orderColumn, ascending, rangeStart, pageSize,
@@ -7119,9 +7138,11 @@ window.initPatientTable = function () {
       { data: 'Time', render: data => `<span class="text-muted small">${displayText(data)}</span>` },
       { data: 'Patient_ID', render: data => `<span class="text-primary fw-bold">${displayText(data)}</span>` },
       { data: 'Old_Patient_ID', render: data => `<span class="text-muted fw-bold small">${displayText(window.normalizePatientCode(data || ''))}</span>` },
+      { data: 'Title', defaultContent: '', render: value => displayText(value?.trim() || '—') },
       { data: null, render: (_data, _type, row) => `<span class="fw-bold">${displayText(`${row.First_Name || ''} ${row.Last_Name || ''}`)}</span>` },
       { data: 'Gender', render: displayText },
       { data: null, render: (_data, _type, row) => displayText(window.formatAgeFromDob(row.Date_of_Birth, row.Age)) },
+      { data: 'Date_of_Birth', render: value => displayText(patientBirthLabel(value)) },
       { data: 'Phone_Number', render: data => `<span class="text-muted">${displayText(data)}</span>` },
       { data: null, render: (_data, _type, row) => `<span class="small text-muted">${displayText(`${row.District || ''} ${row.Province || ''}`)}</span>` },
       { data: null, orderable: false, render: (_data, _type, row) => window.renderInsuranceOrgBadge(row) },
@@ -26003,3 +26024,7 @@ window.opdNativePrescriptionSubmit = installNativePrescriptionSubmit({
  onSaved: () => { window.opdTestSaveDraft(); window.opdTestRefreshSimple(); }
 });
 window.opdNativePrescriptionSubmit.render();
+
+function patientBirthLabel(value) {
+  return value ? String(value).replace(/^(\d{4})-(\d{2})-(\d{2})(?:T.*)?$/, '$3/$2/$1') : '—';
+}

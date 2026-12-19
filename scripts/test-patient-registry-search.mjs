@@ -76,7 +76,7 @@ vm.runInContext(extract('window.__patientRegistryTotalCount = null;', '// ======
 window.initPatientTable();
 const request = (term = '', draw = 1, start = 0) => ({
   draw, start, length: 10, order: [{ column: 2, dir: 'desc' }], search: { value: term },
-  columns: Array.from({ length: 12 }, () => ({ search: { value: '' } }))
+  columns: Array.from({ length: 14 }, () => ({ search: { value: '' } }))
 });
 const read = async req => { let response; await table.ajax(req, value => { response = value; }); return response; };
 let response = await read(request(' lxh2099 - 000001 '));
@@ -97,7 +97,7 @@ response = await read(request('ທົດສອບ ຄົນເຈັບ'));
 assert.equal(response.data.length, 10, 'multiword Lao names remain searchable');
 const old = request(); old.columns[3].search.value = '9000';
 assert.equal((await read(old)).data[0].Old_Patient_ID, '9000', 'dedicated numeric Old ID search works');
-const phone = request(); phone.columns[7].search.value = '0209999';
+const phone = request(); phone.columns[9].search.value = '0209999';
 assert.equal((await read(phone)).data.length, 10, 'phone filter works');
 values.set('#patientDateFrom', '2099-02-01');
 assert.equal((await read(request('LXH2099'))).recordsFiltered, 0, 'date filters still combine with HN');

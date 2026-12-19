@@ -18,6 +18,7 @@
     "test:ipd-operations": "node scripts/test-ipd-operations-ui.mjs",
     "test:opd-print": "node scripts/test-opd-order-print.mjs",
     "render:opd-print": "node scripts/render-opd-order-print-samples.mjs",
+    "test:clinical-reads": "node scripts/test-summary-clinical-reads.mjs",
     "test:auth": "node scripts/test-auth-guards.mjs",
     "test:auth-session": "node scripts/test-auth-session-policy.mjs",
     "test:security": "node scripts/test-security-hardening.mjs",
