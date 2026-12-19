@@ -25158,6 +25158,16 @@ body.opd-test-workspace-active #view-opd_test {
 }
 
 /* OPD queue: the dot represents outstanding work, the number counts ready items. */
+#view-opd_test.queue-pharmacy[data-opdt-workspace="medication"] {
+  position:fixed;
+  inset:0;
+  z-index:1040;
+  background:white;
+  overflow:auto;
+  & .opdt-emr-page { padding:0 !important }
+  & .opdt-titlebar-workspace-tabs { display:none !important }
+  & .opdt-emr-titlebar::before { content:"Pharmacy · ສັ່ງຢາ"; color:white; font-weight:700 }
+}
 #view-opd #queueTable tbody td.opd-service .opd-queue-order-chip {
   background:transparent !important;
   & :is(svg,.queue-probe) { color:#0269ae !important }

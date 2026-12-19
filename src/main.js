@@ -3151,8 +3151,10 @@ window.renderEMRLabPicker = function () {
   if (useOrderForm && window.renderInvestigationPicker) {
     const pageScrolls = new Map([...host.querySelectorAll('[data-picker-page]')].map(page => [page.dataset.pickerPage,page.scrollTop]));
     const catalog = labsMasterList.map((item, index) => ({ ...item, index, type: window.opdTestInvestigationTypeForItem(item) }));
-    host.innerHTML = window.renderInvestigationPicker(catalog, currentEMRLabPickerSelection,
-      window.opdTestInvestigationPickerType, currentEMRLabSearchQuery);
+    const type = window.opdTestInvestigationPickerType;
+    // Imaging shares a paper template. Keep master indices when narrowing the choices.
+    const choices = host.closest('[data-queue-picker]') ? catalog.filter(item => item.type === type) : catalog;
+    host.innerHTML = window.renderInvestigationPicker(choices, currentEMRLabPickerSelection, type, currentEMRLabSearchQuery);
     host.querySelectorAll('[data-picker-page]').forEach(page => { page.scrollTop = pageScrolls.get(page.dataset.pickerPage) || 0; });
     window.updateEMRLabPickerSummary();
     return;
@@ -4402,7 +4404,6 @@ window.initApp = async function () {
     let perms = parseHisPagePermissions(currentUser.permissions);
     window.applyNavigationPermissions();
 
-    if (typeof ChartDataLabels !== 'undefined') Chart.register(ChartDataLabels);
     if (typeof Chart !== 'undefined' && !window.dashboardNoDataPluginRegistered) {
       Chart.register({
         id: 'dashboardNoDataOverlay',
@@ -4723,7 +4724,7 @@ window.loadView = function (v, options = {}) {
     _runLoad(() => window.loadQueue());
   }
   if (v === 'opd_test') {
-    window.opdTestInit?.();
+    window.opdTestInit?.(options.queueTab, options.directPicker);
   }
   if (v === 'opd_observation') {
     _runLoad(() => window.loadObservationPage());
@@ -5300,6 +5301,8 @@ window.refreshDashboardChartLayout = function () {
   });
 };
 
+// Datalabels initializes per-chart state in beforeInit, including pre-login charts.
+if (typeof Chart !== 'undefined' && typeof ChartDataLabels !== 'undefined') Chart.register(ChartDataLabels);
 window.createChart = function (ctxId, type, labels, data, colors, isHorizontal = false) {
   if (chartInstances[ctxId]) chartInstances[ctxId].destroy();
   const el = document.getElementById(ctxId);
@@ -10811,8 +10814,10 @@ window.triggerOpdTestNotification = function () {
   window.showOpdDesktopNotification('ທົດສອບ — ນາງສາວ ສຸກ', window.getOpdMyRoom() || 'OPD ທົ່ວໄປ');
 };
 
-window.openSelectedOpdEncounter = function (index) {
-  window.openOPDTest(index);
+window.openSelectedOpdEncounter = function (index, button) {
+  const visit = queueDataStore[index];
+  if (!visit || !window.can('opd','edit') || (button && button.closest('tr')?.dataset.visitId !== String(visit.visitId))) return;
+  window.openOPDTest(index, 'clinical');
 };
 
 window.triggerOpdQueuePublicCall = function (index) {
@@ -11014,9 +11019,9 @@ window.openOpdQueueOrderWorkspace = function (index, requestedTab, button, skipP
   const visit = queueDataStore[Number(index)];
   if (!window.canUserAccessView('opd_test', currentUser?.permissions) || (button && button.closest('tr')?.dataset.visitId !== String(visit.visitId))) return;
   const reports = queuePdfs.get(visit);
-  if (!skipPdf && requestedTab === 'lab' && reports?.linked.length) return openQueuePdf(visit,reports.linked,[],button);
-  window.opdTestPendingOrderTab = requestedTab;
-  window.openOPDTest(Number(index));
+  const canOrder = window.can('opd','edit') && ['Waiting OPD','Calling OPD','Waiting Lab','Calling Lab'].includes(window.normalizeVisitStatus(visit.status));
+  if (!canOrder && !skipPdf && requestedTab === 'lab' && reports?.linked.length) return openQueuePdf(visit,reports.linked,[],button);
+  window.openOPDTest(Number(index), requestedTab, canOrder);
 };
 
 function opdVitalLevel(key, textValue) {
@@ -11554,7 +11559,7 @@ window.resolveVisitStatusFromDischarge = function (dischargeStatus) {
   return 'Completed';
 };
 
-window.openOPDTest = function (index) {
+window.openOPDTest = function (index, queueTab = '', directPicker = false) {
   const visit = queueDataStore[index];
   if (!visit) {
     window.Swal?.fire('ບໍ່ພົບຂໍ້ມູນ', 'ກະລຸນາໂຫຼດຄິວ OPD ໃໝ່ ແລ້ວເລືອກຄົນເຈັບອີກຄັ້ງ.', 'warning');
@@ -11563,7 +11568,8 @@ window.openOPDTest = function (index) {
   window.opdTestSelectedVisit = { ...visit };
   window.opdTestPatientSelectionMode = false;
   window.opdTestNeedsEncounterLoad = true;
-  window.loadView('opd_consultation', { path: '/opd/consultation', replace: true, force: true });
+  window.loadView('opd_consultation', { path: '/opd/consultation', replace: true, force: true,
+    updateUrl: !queueTab, queueTab, directPicker });
 };
 
 window.openEMR = function (i) {
@@ -22074,7 +22080,7 @@ window.opdTestFetchLisResults = async function (options = {}) {
 };
 
 window.opdTestPharmacyReceiptNotice = createPmcOrderReceiptNotice({
-  rpc: (...args) => supabaseClient.rpc(...args),
+  rpc: async (...args) => supabaseClient.rpc(...args),
   render: rows => {
     const button = document.getElementById('opdTestMedicationOrderButton');
     if (!button?.parentElement) return;
@@ -25878,13 +25884,21 @@ window.opdTestOpenLabPicker = async function (requestedType = 'lab', options = {
   }
   window.emrLabPickerConfirmed = false;
   const requestVisit=window.opdTestSelectedVisit,requestUser=currentUser;
+  const modal = document.getElementById('emrLabModal');
+  modal.toggleAttribute('data-queue-picker', !!options.fromQueue);
+  if (options.fromQueue) {
+    const title = document.getElementById('emrLabModalTitleText');
+    title.textContent = [pickerMeta.title, requestVisit.patientName, requestVisit.patientId, requestVisit.visitId].filter(Boolean).join(' · ');
+  }
   let savedBatchTime=null,savedBatchId='',savedBatchSignature='';
   $('#emrLabModal').off('hidden.bs.modal.opdtest').on('hidden.bs.modal.opdtest', async function () {
+    modal.removeAttribute('data-queue-picker');
     if (!window.emrLabPickerConfirmed) {
       currentEMRLabs = [];
       window.opdTestEditingInvestigationBatch = null;
       window.opdTestInvestigationPickerType = 'all';
       window.opdTestRenderLegacyOrders();
+      if (options.fromQueue && requestVisit === window.opdTestSelectedVisit && requestUser === currentUser) window.opdTestRequestExit();
       return;
     }
     const priorityValue = window.opdTestEditingInvestigationBatch?.priorityValue
@@ -25976,7 +25990,7 @@ window.opdTestOpenLabPicker = async function (requestedType = 'lab', options = {
   }
 
   await window.opdTestLoadLabMasterList();
-  window.openEMRLabModal();
+  if (requestVisit === window.opdTestSelectedVisit && requestUser === currentUser && !state.locked) window.openEMRLabModal();
 };
 
 window.opdTestOpenLisPdf = function (index) {
@@ -26330,14 +26344,15 @@ window.opdTestBeforeUnloadHandler = function (event) {
 window.addEventListener('beforeunload', window.opdTestBeforeUnloadHandler);
 
 // Initial bootstrap for the legacy EMR layout.
-window.opdTestInit = function () {
+window.opdTestInit = function (queueTab, directPicker) {
   const root = document.getElementById('view-opd_test');
   if (!root) return;
-  const pendingOrderTab = ['lab', 'ultrasound', 'xray', 'medication'].includes(window.opdTestPendingOrderTab)
-    ? window.opdTestPendingOrderTab
+  const pendingOrderTab = ['clinical', 'lab', 'ultrasound', 'xray', 'medication'].includes(queueTab)
+    ? queueTab
     : '';
   const shouldLoadEncounter = Boolean(window.opdTestSelectedVisit && window.opdTestNeedsEncounterLoad);
   if (shouldLoadEncounter) window.opdTestApplySelectedVisit();
+  root.classList.toggle('queue-pharmacy', !!directPicker && queueTab === 'medication');
   window.opdTestLoadHints();
   window.opdTestApplyHintsFromStorage();
   window.opdTestRenderDiagnosisOptions(shouldLoadEncounter);
@@ -26352,7 +26367,9 @@ window.opdTestInit = function () {
   window.opdTestState.disposition = document.getElementById('opdTestDischargeStatus')?.value || '';
   window.opdTestSwitchTab('clinical', false);
   window.opdTestSelectOrderTab(pendingOrderTab || window.opdTestState.activeOrderTab || 'clinical', false);
-  window.opdTestPendingOrderTab = '';
+  if (shouldLoadEncounter && directPicker && ['lab','ultrasound','xray'].includes(pendingOrderTab)) {
+    void window.opdTestOpenLabPicker(pendingOrderTab, { fromQueue: true });
+  }
   root.querySelectorAll('textarea').forEach(window.opdTestAutosizeTextarea);
   if (!root.dataset.opdtEventsBound) {
     root.dataset.opdtEventsBound = 'true';
