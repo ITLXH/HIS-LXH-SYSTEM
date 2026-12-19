@@ -9793,15 +9793,13 @@ small,
     & :is(.badge,.triage-nurse-badge) {padding:0 4px !important; border-radius:2px !important}
     & th {color:#334155 !important; font-weight:600; border-right:1px solid #e0e5eb !important}
     & td {color:#1f2937 !important; border-top:0 !important}
-    & td:nth-child(2) > div {display:block}
-    & td:nth-child(2) .text-primary {color:#172333 !important}
-    & td:nth-child(2) .small span {color:#53657a !important; font-weight:400 !important}
+    & td:nth-child(3) .clinical-meta {color:#53657a; font-weight:400}
     & :is(.badge:not(.bg-danger,.bg-warning),.triage-nurse-badge) {
       background:transparent !important; border:0 !important; color:#374657 !important; font-weight:500 !important;
     }
     & .triage-actions {gap:8px}
-    & td:nth-child(8) .triage-actions {gap:12px}
-    & td:nth-child(2) .small {color:#53657a}
+    & td:nth-last-child(2) .triage-actions {gap:12px}
+    & :is(th,td):is(:nth-child(2),:nth-child(4),:nth-child(5),:nth-child(6)) {white-space:nowrap}
     & .triage-more-menu {border:1px solid #ccd5df; padding:3px; background:white}
     & .triage-more-menu:popover-open {position-area:left; inset:auto; margin:0 4px}
     & .triage-more-menu .btn {width:auto; white-space:nowrap}
@@ -25157,4 +25155,26 @@ body.opd-test-workspace-active #view-opd_test {
 }
 #view-opd #queueTable[data-mode="simple"] tr > :is(th,td) {
   display:table-cell !important;
+}
+
+/* OPD queue: the dot represents outstanding work, the number counts ready items. */
+#view-opd #queueTable tbody td.opd-service .opd-queue-order-chip {
+  background:transparent !important;
+  & :is(svg,.queue-probe) { color:#0269ae !important }
+  &::after { flex:none; width:8px; height:8px; box-sizing:border-box; margin-left:3px }
+  &.is-none::after { background:white; border:1px solid #8796a8 }
+  &:is(.is-progress,.is-pending)::after { background:#ffda32; border:1px solid #bd9200 }
+}
+#view-opd #queueTable[data-mode="simple"] tbody td.opd-service .order-icons {
+  & button[data-service]:not(.is-error) b { display:none !important }
+  & button.is-ready::after { content:none }
+  & button[data-service]:not(.is-error):not([data-ready="0"])::before {
+    content:attr(data-ready); position:absolute; top:-3px; right:-3px;
+    min-width:18px; height:18px; padding:0 4px; box-sizing:border-box;
+    border:1px solid white; border-radius:12px; background:#087942;
+    color:white; font:600 11px/16px Arial,sans-serif; text-align:center;
+  }
+  & .queue-lab-slot:has(.lis-count:not([hidden]):not(.lis-failed)) button[data-service] {
+    &::before, &.is-none::after { content:none }
+  }
 }

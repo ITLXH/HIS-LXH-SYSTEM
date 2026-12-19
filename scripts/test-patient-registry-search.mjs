@@ -97,6 +97,11 @@ response = await read(request('ທົດສອບ ຄົນເຈັບ'));
 assert.equal(response.data.length, 10, 'multiword Lao names remain searchable');
 const old = request(); old.columns[3].search.value = '9000';
 assert.equal((await read(old)).data[0].Old_Patient_ID, '9000', 'dedicated numeric Old ID search works');
+patients[15].Phone_Number = '020 9999 0000';
+const formatted = request(); formatted.columns[9].search.value = '02099990000';
+assert.equal((await read(formatted)).recordsFiltered, 11, 'compact phone matches formatted and plain rows');
+assert.ok((await read(request('02099990000'))).data.some(r => r.Phone_Number.includes(' ')), 'global lookup finds spaced phone');
+patients[15].Phone_Number = '02099990000';
 const phone = request(); phone.columns[9].search.value = '0209999';
 assert.equal((await read(phone)).data.length, 10, 'phone filter works');
 values.set('#patientDateFrom', '2099-02-01');
@@ -140,17 +145,18 @@ console.log('PASS patient registry HN, Old ID, Lao name, phone, dates, paginatio
 
 const handlers = new Map(), timers = new Map(); let timerId = 0, draws = 0, term = '';
 const input = { value: '' };
-const filterChain = { length: 1, closest() { return this; }, addClass() { return this; },
+let dateValue = '2099-02-01';
+const filterChain = { length: 1, add() { return this; }, val(v) { if (v !== undefined) dateValue = v; return input.value; }, closest() { return this; }, addClass() { return this; },
   find() { return this; }, off() { return this; }, on(events, handler) { handlers.set(events, handler); return this; } };
-const filterWindow = { t: value => value, clearTimeout: id => timers.delete(id),
+const filterWindow = { normalizePatientCode: window.normalizePatientCode, t: value => value, clearTimeout: id => timers.delete(id),
   setTimeout: fn => { timers.set(++timerId, fn); return timerId; } };
 vm.runInNewContext(extract('window.setupPatientTableFilters = function', 'window.__patientRegistryTotalCount'),
   { window: filterWindow, $: () => filterChain });
-filterWindow.setupPatientTableFilters({ search(value) { term = value; return this; }, draw() { draws++; } });
+filterWindow.setupPatientTableFilters({ column() { return { search() {} }; }, search(value) { term = value; return this; }, draw() { draws++; } });
 const globalSearch = [...handlers].find(([events]) => events.includes('compositionend'))?.[1];
 assert.ok(globalSearch, 'the real global registry search must debounce typing and IME completion');
 for (const value of ['S', 'SY', 'SYN']) { input.value = value; globalSearch.call(input, {}); }
-assert.equal(draws, 0); assert.equal(timers.size, 1);
+assert.equal(dateValue, '', 'new text search clears old dates'); assert.equal(draws, 0); assert.equal(timers.size, 1);
 for (const fn of timers.values()) fn(); timers.clear();
 assert.equal(draws, 1); assert.equal(term, 'SYN');
 globalSearch.call(input, { originalEvent: { isComposing: true } }); assert.equal(timers.size, 0);

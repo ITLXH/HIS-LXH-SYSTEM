@@ -7,6 +7,9 @@ const main = fs.readFileSync(path.join(root, 'src', 'main.js'), 'utf8');
 const css = fs.readFileSync(path.join(root, 'src', 'style.css'), 'utf8');
 const view = fs.readFileSync(path.join(root, 'public', 'partials', 'views', 'triage.html'), 'utf8');
 
+// Check each current action explicitly. Delete is in the menu and Call was retired.
+const buttons = main.slice(main.indexOf('const receivingNurseBadge ='),main.indexOf("$('#triageTableBody').html(h)")).split('<button ').slice(1).map(part=>part.split('>')[0]);
+const hasIcon = marker => buttons.some(tag => tag.includes(marker) && tag.includes('triage-action-btn--icon'));
 const checks = [
   ['OPD/IPD header is replaced by the receiving nurse', /triage-nurse-column[^>]*>ພະຍາບານຮັບເຄດ</.test(view) && !/>OPD\/IPD</.test(view)],
   ['Receiving nurse comes from the saved triage recorder', /const receivingNurse = String\(r\.recordedBy \|\| ''\)\.trim\(\)/.test(main)],
@@ -16,11 +19,12 @@ const checks = [
   ['Action cell uses the dedicated action rail', /class="text-center triage-action-cell"[\s\S]{0,180}class="triage-actions"/.test(main)],
   ['Action rail is exposed as an accessible button group', /class="triage-actions" role="group" aria-label=/.test(main)],
   ['All Triage controls use the shared action-button class', (main.match(/triage-action-btn/g) || []).length >= 8],
-  ['Icon-only controls use one shared size class', (main.match(/triage-action-btn--icon/g) || []).length >= 6],
+  ['Triage edit, history, card, QR and menu use shared icon sizing',
+    ['btn-primary', 'patient-history-button', 'window.printOPDCard(', 'window.printTriageQrAt(', 'popovertarget="triage-more-'].every(hasIcon)],
   ['Action rail never wraps onto a second row', /\.triage-actions\s*\{[\s\S]{0,180}flex-wrap:\s*nowrap/.test(css)],
-  ['Action buttons use a compact 34px height', /\.triage-actions \.triage-action-btn\s*\{[\s\S]{0,220}height:\s*34px/.test(css)],
-  ['Icon buttons use a compact 34px width', /\.triage-actions \.triage-action-btn--icon\s*\{[\s\S]{0,100}width:\s*34px/.test(css)],
-  ['Triage data rows use compact vertical padding', /#triageTable tbody > tr > td\s*\{[\s\S]{0,100}padding-top:\s*7px[\s\S]{0,80}padding-bottom:\s*7px/.test(css)],
+  ['Action buttons use a compact 28px height', /#triageTable \.triage-action-btn\s*\{[\s\S]{0,220}height:\s*28px/.test(css)],
+  ['Default icon button width is 28px before control-specific overrides', /#triageTable \.triage-action-btn--icon\s*\{[\s\S]{0,100}width:\s*28px/.test(css)],
+  ['Triage data rows use compact vertical padding', /#triageTable tbody > tr > td\s*\{[\s\S]{0,100}padding-top:\s*1px[\s\S]{0,80}padding-bottom:\s*1px/.test(css)],
   ['Narrow screens use horizontal table scrolling', /#view-triage \.card-body\.table-responsive[\s\S]{0,100}overflow-x:\s*auto/.test(css)]
 ];
 

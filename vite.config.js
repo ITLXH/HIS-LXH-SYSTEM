@@ -1,3 +1,4 @@
+import { readdirSync, readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { defineConfig } from 'vite';
 
@@ -21,6 +22,20 @@ export default defineConfig({
   plugins: [{
     name: 'his-build-version',
     generateBundle() {
+      // Pack public templates only. Keep deferred modules on their existing URLs.
+      const templates = {};
+      for (const folder of ['', 'views/', 'modals/']) {
+        const base = 'public/partials/' + folder;
+        for (const name of readdirSync(base)) {
+          if (!name.endsWith('.html') || /^(ipd_|opd_observation)/.test(name)) continue;
+          templates['/partials/' + folder + name] = readFileSync(base + name, 'utf8');
+        }
+      }
+      this.emitFile({
+        type: 'asset',
+        fileName: `assets/his-ui-${buildId}.json`,
+        source: JSON.stringify({ version: buildId, templates }),
+      });
       this.emitFile({
         type: 'asset',
         fileName: 'version.json',

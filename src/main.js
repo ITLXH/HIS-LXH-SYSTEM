@@ -3238,7 +3238,7 @@ window.decorateDataTableUi = function (tableNode) {
 // ==========================================
 // PARTIAL LOADER — fetch & inject HTML files
 // ==========================================
-async function loadPartials() {
+async function loadPartials(templates = {}) {
   const fullViews = [
     'dashboard', 'report', 'visit_history', 'patients', 'offline_sticker', 'triage', 'opd', 'opd_test', 'opd_observation', 'opd_observation_list',
     'appointments', 'ipd_ward_bed', 'ipd_inpatient_list', 'ipd_chart', 'ipd_config', 'vaccines', 'vaccine_master', 'drugs',
@@ -3269,6 +3269,8 @@ async function loadPartials() {
 
   const wait = ms => new Promise(resolve => window.setTimeout(resolve, ms));
   const fetchPartial = async (request) => {
+    const html = templates[request.url];
+    if (typeof html === 'string' && html.trim()) return { ...request, ok: true, html };
     if (partialHostUnavailable) {
       return { ...request, ok: false, error: `${request.url}: skipped after connection failure` };
     }
@@ -3379,8 +3381,15 @@ $(document).ready(async function () {
     beforeReload: () => window.clearAuthSession?.()
   });
   // Load all HTML partials first, then init the app
+  // Only public HTML travels alongside the health check. Keep the offline shell isolated.
+  const templates = navigator.onLine && import.meta.env.PROD
+    ? fetch(`/assets/his-ui-${HIS_BUILD_ID}.json`, { signal: AbortSignal.timeout(3000) })
+        .then(response => response.ok ? response.json() : {})
+        .then(bundle => bundle?.version === HIS_BUILD_ID ? bundle.templates || {} : {})
+        .catch(() => ({}))
+    : Promise.resolve({});
   if (navigator.onLine) await probeSupabaseConnection(5000);
-  await loadPartials();
+  await loadPartials(window.hisNetworkState === 'offline' ? {} : await templates);
   window.applyAppLanguage();
   window.captureProtectedRouteForLogin();
 
@@ -4433,8 +4442,10 @@ window.initApp = async function () {
     // Notify triage nurses and doctors when LIS uploads a completed result PDF.
     window.setupLisResultNotifications?.();
 
-    // Fetch all other data in parallel
-    await Promise.all([
+    // Read routing settings concurrently, applying them only after bootstrap completes.
+    const [settings] = await Promise.all([
+      Promise.resolve(supabaseClient.from(dbTable('Settings')).select('Key,Value'))
+        .catch(error => ({ error })),
       supabaseClient.from(dbTable('MasterData')).select('ID,Category,Value').order('Category').then(({ data, error }) => {
         if (error) { console.error('MasterData load error:', error); return; }
         const map = {};
@@ -4456,11 +4467,12 @@ window.initApp = async function () {
       }),
       window.refreshPatientOrgDropdown(),
       window.refreshDoctorUserList(),
-      new Promise((resolve) => { window.preloadDropdownDataCallback(resolve); })
+      new Promise((resolve, reject) => window.preloadDropdownDataCallback(resolve, reject))
     ]);
 
     try {
-      const { data: settingsRows } = await supabaseClient.from(dbTable('Settings')).select('Key,Value');
+      if (settings.error) throw settings.error;
+      const settingsRows = settings.data;
       (settingsRows || []).forEach(r => {
         if (r.Key === 'HospitalName') systemSettings.hospitalName = r.Value || systemSettings.hospitalName;
         if (r.Key === 'LogoUrl') systemSettings.logoUrl = r.Value || '';
@@ -5006,7 +5018,7 @@ window.checkAlerts = async function () {
 
 window.renderNotifications = function () { window.checkAlerts(); };
 
-window.preloadDropdownDataCallback = function (resolve) {
+window.preloadDropdownDataCallback = function (resolve, reject = error => console.error('Dropdown preload failed', error)) {
   let promises = [
     supabaseClient.from(dbTable('Organizations')).select('Org_Code,Org_Name,Org_ID,Name').limit(9999).then(({ data }) => {
       activeOrgsList = [];
@@ -5031,7 +5043,7 @@ window.preloadDropdownDataCallback = function (resolve) {
       if (document.getElementById('labCheckboxContainer')) window.renderEMRLabPicker();
     })
   ];
-  Promise.all(promises).then(() => resolve());
+  Promise.all(promises).then(() => resolve(), reject);
 }
 
 window.preloadDropdownData = function () { window.preloadDropdownDataCallback(function () { }); };
@@ -6892,15 +6904,6 @@ window.setupPatientTableFilters = function (patientTable) {
   patientFilter.closest('.dataTables_wrapper').addClass('patient-datatable-shell');
   patientFilter.addClass('patient-table-filter-wrap');
   // DataTables 1.x throttles searchDelay; use a trailing debounce for clinical searches.
-  let searchTimer;
-  patientFilter.find('input[type="search"]').off('.DT').off('.patientRegistrySearch')
-    .on('input.patientRegistrySearch search.patientRegistrySearch compositionend.patientRegistrySearch', function (event) {
-      window.clearTimeout(searchTimer);
-      if (event.originalEvent?.isComposing) return;
-      const term = this.value;
-      searchTimer = window.setTimeout(() => patientTable.search(term).draw(), 350);
-    });
-
   if (!patientFilter.find('.patient-column-filter-group').length) {
     patientFilter.append(`
       <div class="patient-column-filter-group">
@@ -6930,18 +6933,32 @@ window.setupPatientTableFilters = function (patientTable) {
     `);
   }
 
-  $('#patientDateFrom, #patientDateTo').off('.patientDateFilter').on('change.patientDateFilter', function () {
+  const dates = $('#patientDateFrom, #patientDateTo');
+  const general = patientFilter.find('input[type="search"]').off('.DT');
+  let searchTimer;
+  const drawSearch = () => {
+    window.clearTimeout(searchTimer);
+    patientTable.search(general.val().trim());
+    patientTable.column(3).search(window.normalizePatientCode($('#patientOldIdSearch').val()));
+    patientTable.column(5).search($('#patientNameSearch').val().trim());
+    patientTable.column(9).search($('#patientPhoneSearch').val().trim());
     patientTable.draw();
-  });
-
-  $('#patientOldIdSearch, #patientNameSearch, #patientPhoneSearch')
-    .off('.patientColumnFilter')
-    .on('input.patientColumnFilter', function () {
-      patientTable.column(3).search(window.normalizePatientCode($('#patientOldIdSearch').val()));
-      patientTable.column(5).search(($('#patientNameSearch').val() || '').trim());
-      patientTable.column(9).search(($('#patientPhoneSearch').val() || '').trim());
-      window.clearTimeout(window.__patientFilterTimer);
-      window.__patientFilterTimer = window.setTimeout(() => patientTable.draw(), 320);
+  };
+  // A new lookup starts across all registration dates. Dates selected afterwards narrow it.
+  dates.off('.patientDateFilter').on('change.patientDateFilter', drawSearch);
+  general.add('#patientOldIdSearch, #patientNameSearch, #patientPhoneSearch')
+    .off('.patientRegistrySearch')
+    .on('input.patientRegistrySearch search.patientRegistrySearch compositionend.patientRegistrySearch', function (event) {
+      window.clearTimeout(searchTimer);
+      if (event.originalEvent?.isComposing) return;
+      if (this.value.trim()) dates.val('');
+      searchTimer = window.setTimeout(drawSearch, this.value.trim().length < 3 ? 180 : 110);
+    })
+    .on('keydown.patientRegistrySearch', event => {
+      if (event.key === 'Enter' && !event.originalEvent?.isComposing) {
+        event.preventDefault();
+        drawSearch();
+      }
     });
 };
 
@@ -6959,6 +6976,28 @@ window.patientRegistrySearchTokens = function (value) {
 
 window.applyPatientRegistryFilters = function (query, request) {
   const applyTokenFilter = (builder, value, columns) => {
+    // Historical Lao phone numbers may use spaces, dashes or omit the leading zero.
+    const digits = String(value || '').replace(/[\s()-]/g, '');
+    if (columns.includes('Phone_Number') && /^\d{7,11}$/.test(digits)) {
+      const variants = new Set([digits]);
+      if (/^0?(20|30)\d{7,8}$/.test(digits)) {
+        const local = digits.replace(/^0/, '');
+        variants.add(local);
+        variants.add('0' + local);
+      }
+      const terms = columns.filter(c => c !== 'Phone_Number').map(c => c + '.ilike.%' + digits + '%');
+      for (const number of variants) {
+        terms.push('Phone_Number.ilike.%' + number + '%');
+        const prefix = number.length - 8;
+        if (prefix < 0) continue;
+        for (const separator of [' ', '-']) {
+          const groups = [number.slice(0, prefix), number.slice(prefix, prefix + 4), number.slice(-4)];
+          terms.push('Phone_Number.ilike.%' + groups.filter(Boolean).join(separator) + '%');
+          if (prefix) terms.push('Phone_Number.ilike.%' + groups[0] + separator + number.slice(prefix) + '%');
+        }
+      }
+      return builder.or(terms.join(','));
+    }
     return window.patientRegistrySearchTokens(value).reduce((next, token) => {
       const expression = columns.map(column => `${column}.ilike.%${token}%`).join(',');
       return next.or(expression);
@@ -8194,7 +8233,7 @@ window._fetchTriageQueue = async function (sDate, eDate) {
     if (pIds.length > 0) {
       for (let i = 0; i < pIds.length; i += 100) {
         const chunkIds = pIds.slice(i, i + 100);
-        const patientFields = 'Patient_ID, Old_Patient_ID, Age, Date_of_Birth, Photo_URL, Gender, Organization_ID, Name_Org';
+        const patientFields = 'Patient_ID, Old_Patient_ID, Title, First_Name, Last_Name, Age, Date_of_Birth, Photo_URL, Gender, Organization_ID, Name_Org';
         let patientResponse = await supabaseClient.from(dbTable('Patients'))
           .select(`${patientFields}, Insurance_Company`)
           .in('Patient_ID', chunkIds);
@@ -8318,6 +8357,10 @@ window._fetchTriageQueue = async function (sDate, eDate) {
           date: r.Date ? dObj.toLocaleDateString('en-GB') : '-',
           time: r.Date ? dObj.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : '-',
           patientId: r.Patient_ID, patientName: r.Patient_Name,
+          registryName: [p?.First_Name, p?.Last_Name].filter(Boolean).join(' ') || r.Patient_Name,
+          title: p?.Title || r.Title || '',
+          birthDate: p?.Date_of_Birth || r.Date_of_Birth || '',
+          registryGender: p?.Gender || r.Gender || '',
           oldId: window.normalizePatientCode(p?.Old_Patient_ID || ''),
           status: window.normalizeVisitStatus(r.Status),
           clinicalDepartment: r.Mapped_Specialist || '',
@@ -8425,115 +8468,124 @@ window._fetchOpdQueue = async function (sDate, eDate) {
     });
 
     if (data.length === 0) return [];
-    const vitalByVisitId = await window.fetchLatestOpdVitalsByVisitIds(data.map(v => v.Visit_ID));
-
-    const pIds = [...new Set(data.map(v => v.Patient_ID).filter(id => !!id))];
-    
-    let pMap = {};
-    if (pIds.length > 0) {
-      for (let i = 0; i < pIds.length; i += 100) {
-        const chunkIds = pIds.slice(i, i + 100);
-        const patientFields = 'Patient_ID, Title, First_Name, Last_Name, Age, Date_of_Birth, Photo_URL, Gender, Phone_Number, Address, District, Province, Drug_Allergy, Underlying_Disease, Organization_ID, Name_Org';
-        let patientResponse = await supabaseClient.from(dbTable('Patients'))
-          .select(`${patientFields}, Insurance_Company, Insurance_Code`)
-          .in('Patient_ID', chunkIds);
-        // Compatibility fallback for installations whose Patients table has not
-        // added the optional insurance columns yet. The queue must still load.
-        if (patientResponse.error) {
-          console.warn('OPD payer columns are unavailable; loading legacy patient fields.', patientResponse.error);
-          patientResponse = await supabaseClient.from(dbTable('Patients'))
-            .select(patientFields)
+    const pIds = [...new Set(data.map(v => v.Patient_ID).filter(Boolean))];
+    async function readQueuePatients() {
+      const pMap = {};
+      if (pIds.length > 0) {
+        for (let i = 0; i < pIds.length; i += 100) {
+          const chunkIds = pIds.slice(i, i + 100);
+          const patientFields = 'Patient_ID, Title, First_Name, Last_Name, Age, Date_of_Birth, Photo_URL, Gender, Phone_Number, Address, District, Province, Drug_Allergy, Underlying_Disease, Organization_ID, Name_Org';
+          let patientResponse = await supabaseClient.from(dbTable('Patients'))
+            .select(`${patientFields}, Insurance_Company, Insurance_Code`)
             .in('Patient_ID', chunkIds);
-        }
-        const patients = patientResponse.data;
-        if (patients) patients.forEach(p => pMap[p.Patient_ID] = p);
-      }
-    }
-
-    let hasPreviousVisitMap = {};
-    const totalVisitCountMap = {};
-    data.forEach(v => {
-      if (v.Patient_ID) totalVisitCountMap[v.Patient_ID] = (totalVisitCountMap[v.Patient_ID] || 0) + 1;
-    });
-    if (pIds.length > 0) {
-      // First: Count visits per patient in current batch
-      const patientVisitCount = {};
-      const patientVisits = {};
-      data.forEach(v => {
-        if (!patientVisits[v.Patient_ID]) patientVisits[v.Patient_ID] = [];
-        patientVisits[v.Patient_ID].push(v);
-        patientVisitCount[v.Patient_ID] = (patientVisitCount[v.Patient_ID] || 0) + 1;
-      });
-      
-      // For patients with multiple visits: sort by Date, 1st=NEW, 2nd+=RETURNING
-      Object.keys(patientVisits).forEach(pid => {
-        if (patientVisitCount[pid] > 1) {
-          const sortedVisits = patientVisits[pid].sort((a, b) => new Date(a.Date) - new Date(b.Date));
-          sortedVisits.slice(1).forEach((v, idx) => {
-            const visitKey = `${v.Patient_ID}|${v.Date}`;
-            hasPreviousVisitMap[visitKey] = true;
-          });
-        }
-      });
-      
-      // Second: Check database for any other visits
-      for (let i = 0; i < pIds.length; i += 100) {
-        const chunkIds = pIds.slice(i, i + 100);
-        let allPatientVisits = [];
-        let pvError = null;
-        let historyRangeStart = 0;
-        while (true) {
-          const response = await supabaseClient
-            .from(dbTable('Visits'))
-            .select('Visit_ID, Patient_ID, Date')
-            .in('Patient_ID', chunkIds)
-            .order('Date', { ascending: true })
-            .range(historyRangeStart, historyRangeStart + 999);
-          if (response.error) {
-            pvError = response.error;
-            break;
+          // Compatibility fallback for installations whose Patients table has not
+          // added the optional insurance columns yet. The queue must still load.
+          if (patientResponse.error) {
+            console.warn('OPD payer columns are unavailable; loading legacy patient fields.', patientResponse.error);
+            patientResponse = await supabaseClient.from(dbTable('Patients'))
+              .select(patientFields)
+              .in('Patient_ID', chunkIds);
           }
-          const historyChunk = response.data || [];
-          allPatientVisits.push(...historyChunk);
-          if (historyChunk.length < 1000) break;
-          historyRangeStart += 1000;
-        }
-
-        if (pvError) {
-          console.error('OPD Previous Visit Query Error:', pvError);
-        } else if (allPatientVisits) {
-          const patientVisitKeys = {};
-          allPatientVisits.forEach(v => {
-            const patientId = String(v.Patient_ID || '');
-            if (!patientId) return;
-            if (!patientVisitKeys[patientId]) patientVisitKeys[patientId] = new Set();
-            patientVisitKeys[patientId].add(String(v.Visit_ID || `${patientId}|${v.Date || ''}`));
-          });
-          Object.entries(patientVisitKeys).forEach(([patientId, visitKeys]) => {
-            totalVisitCountMap[patientId] = visitKeys.size;
-          });
-
-          const currentVisitKeys = new Set(
-            data.map(v => `${v.Patient_ID}|${v.Date}`)
-          );
-          
-          const patientPrevVisits = {};
-          allPatientVisits.forEach(v => {
-            const visitKey = `${v.Patient_ID}|${v.Date}`;
-            if (!currentVisitKeys.has(visitKey)) {
-              patientPrevVisits[v.Patient_ID] = true;
-            }
-          });
-          
-          data.forEach(v => {
-            const visitKey = `${v.Patient_ID}|${v.Date}`;
-            if (patientPrevVisits[v.Patient_ID]) {
-              hasPreviousVisitMap[visitKey] = true;
-            }
-          });
+          const patients = patientResponse.data;
+          if (patients) patients.forEach(p => pMap[p.Patient_ID] = p);
         }
       }
+      return pMap;
     }
+
+    async function readQueueHistory() {
+      const hasPreviousVisitMap = {};
+      const totalVisitCountMap = {};
+      data.forEach(v => {
+        if (v.Patient_ID) totalVisitCountMap[v.Patient_ID] = (totalVisitCountMap[v.Patient_ID] || 0) + 1;
+      });
+      if (pIds.length > 0) {
+        // First: Count visits per patient in current batch
+        const patientVisitCount = {};
+        const patientVisits = {};
+        data.forEach(v => {
+          if (!patientVisits[v.Patient_ID]) patientVisits[v.Patient_ID] = [];
+          patientVisits[v.Patient_ID].push(v);
+          patientVisitCount[v.Patient_ID] = (patientVisitCount[v.Patient_ID] || 0) + 1;
+        });
+
+        // For patients with multiple visits: sort by Date, 1st=NEW, 2nd+=RETURNING
+        Object.keys(patientVisits).forEach(pid => {
+          if (patientVisitCount[pid] > 1) {
+            const sortedVisits = patientVisits[pid].sort((a, b) => new Date(a.Date) - new Date(b.Date));
+            sortedVisits.slice(1).forEach((v, idx) => {
+              const visitKey = `${v.Patient_ID}|${v.Date}`;
+              hasPreviousVisitMap[visitKey] = true;
+            });
+          }
+        });
+
+        // Second: Check database for any other visits
+        for (let i = 0; i < pIds.length; i += 100) {
+          const chunkIds = pIds.slice(i, i + 100);
+          let allPatientVisits = [];
+          let pvError = null;
+          let historyRangeStart = 0;
+          while (true) {
+            const response = await supabaseClient
+              .from(dbTable('Visits'))
+              .select('Visit_ID, Patient_ID, Date')
+              .in('Patient_ID', chunkIds)
+              .order('Date', { ascending: true })
+              .range(historyRangeStart, historyRangeStart + 999);
+            if (response.error) {
+              pvError = response.error;
+              break;
+            }
+            const historyChunk = response.data || [];
+            allPatientVisits.push(...historyChunk);
+            if (historyChunk.length < 1000) break;
+            historyRangeStart += 1000;
+          }
+
+          if (pvError) {
+            console.error('OPD Previous Visit Query Error:', pvError);
+          } else if (allPatientVisits) {
+            const patientVisitKeys = {};
+            allPatientVisits.forEach(v => {
+              const patientId = String(v.Patient_ID || '');
+              if (!patientId) return;
+              if (!patientVisitKeys[patientId]) patientVisitKeys[patientId] = new Set();
+              patientVisitKeys[patientId].add(String(v.Visit_ID || `${patientId}|${v.Date || ''}`));
+            });
+            Object.entries(patientVisitKeys).forEach(([patientId, visitKeys]) => {
+              totalVisitCountMap[patientId] = visitKeys.size;
+            });
+
+            const currentVisitKeys = new Set(
+              data.map(v => `${v.Patient_ID}|${v.Date}`)
+            );
+
+            const patientPrevVisits = {};
+            allPatientVisits.forEach(v => {
+              const visitKey = `${v.Patient_ID}|${v.Date}`;
+              if (!currentVisitKeys.has(visitKey)) {
+                patientPrevVisits[v.Patient_ID] = true;
+              }
+            });
+
+            data.forEach(v => {
+              const visitKey = `${v.Patient_ID}|${v.Date}`;
+              if (patientPrevVisits[v.Patient_ID]) {
+                hasPreviousVisitMap[visitKey] = true;
+              }
+            });
+          }
+        }
+      }
+      return { hasPreviousVisitMap, totalVisitCountMap };
+    }
+
+    const [vitalByVisitId, pMap, { hasPreviousVisitMap, totalVisitCountMap }] = await Promise.all([
+      window.fetchLatestOpdVitalsByVisitIds(data.map(v => v.Visit_ID)),
+      readQueuePatients(),
+      readQueueHistory()
+    ]);
 
     return data.map((r, i) => {
       let dObj = new Date(r.Date);
@@ -8611,7 +8663,7 @@ window.loadTriageQueue = async function () {
   let sDate = $('#triageStartDate').val();
   let eDate = $('#triageEndDate').val();
   if ($.fn.DataTable.isDataTable('#triageTable')) $('#triageTable').DataTable().destroy();
-  $('#triageTableBody').html(window.getHospitalTableLoadingRow(9));
+  $('#triageTableBody').html(window.getHospitalTableLoadingRow(13));
   const q = await window._fetchTriageQueue(sDate, eDate);
   currentTriageData = q || [];
   if ($.fn.DataTable.isDataTable('#triageTable')) $('#triageTable').DataTable().destroy();
@@ -8649,8 +8701,12 @@ window.loadTriageQueue = async function () {
       }
       const sortTime = r.date.split('/').reverse().join('-') + ' ' + r.time;
       h += `<tr class="${isCalling ? 'table-danger' : ''}">
-                    <td data-order="${escapeHisHtml(sortTime)}" class="text-nowrap">${escapeHisHtml(r.date)} ${escapeHisHtml(r.time)}</td>
-                    <td><div class="fw-bold text-primary">${escapeHisHtml(r.patientName)} ${nb}</div><div class="small"><span class="fw-bold text-dark">${escapeHisHtml(r.patientId)}</span>${r.oldId ? ` <span class="text-muted">(ເກົ່າ: ${escapeHisHtml(r.oldId)})</span>` : ''} · ${escapeHisHtml(r.gender || '—')} · ${escapeHisHtml(r.ageText || '—')}</div></td>
+                    ${summaryCells({
+                      _sortDate: sortTime, date: r.date, time: r.time, title: r.title || '—',
+                      name: r.registryName || r.patientName, gender: r.registryGender || r.gender || '—',
+                      id: r.patientId + (r.oldId ? ' (ເກົ່າ: ' + r.oldId + ')' : ''),
+                      age: r.ageText || '—', birthDate: r.birthDate
+                    }, nb)}
                     <td><div class="opd-short" tabindex="0">${payerBadge}</div></td>
                     <td>${sb}</td>
                     <td class="text-center triage-nurse-cell">${receivingNurseBadge}</td>
@@ -8669,7 +8725,7 @@ window.loadTriageQueue = async function () {
   $('#triageTableBody').html(h);
   const triageGrid = $('#triageTable').DataTable({
     responsive: true, autoWidth: false, pageLength: 20, lengthMenu: [10, 20, 30, 50],
-    columnDefs: [{ targets: [5, 6, 7, 8], orderable: false, searchable: false }],
+    columnDefs: [{ targets: [-4, -3, -2, -1], orderable: false, searchable: false }],
     dom: '<"triage-search"f><"triage-scroll"t><"triage-footer"ilp>',
     language: { search: "ຄົ້ນຫາ:", emptyTable: "ບໍ່ມີຄິວ Triage" }
   });
