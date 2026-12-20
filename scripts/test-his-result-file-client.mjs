@@ -20,6 +20,7 @@ const names = [
   'fetchHisResultBlob',
   'openHisResultFile',
   'openLisResultNotification',
+  'opdTestLisResultSequence',
   'opdTestOpenLisResult',
 ];
 const snippets = names.map(assignment);
@@ -38,7 +39,7 @@ const context = {
     opdTestState: { lisResults: [{ publicUrl: '/api/lis/result-file?path=patients%2FSYN-1%2Fresult.pdf', fileName: 'synthetic.pdf', orderId: 'ORDER-SYN-1' }] },
     opdTestSelectedVisit: { patientId: 'SYN-1', patientName: 'Synthetic Patient' },
     opdTestHtml: value => String(value ?? ''),
-    opdTestLisResultSequence: () => 1,
+
     opdTestSimpleAlert() {},
     Swal: { fire(options) { modalOptions = options; return Promise.resolve({ isDenied: false }); } },
     open() { return popup; },
@@ -91,3 +92,7 @@ context.supabaseClient.auth.getSession = async () => ({ data: { session: { acces
 context.fetch = async () => { context.window.clinicalPresentationEpoch = 1; return new Response(new Blob(['synthetic'])); };
 await assert.rejects(vm.runInNewContext(`window.fetchHisResultBlob('/api/lis/result-file?path=synthetic.pdf')`, context), /login/);
 console.log('Authenticated LIS result-file client checks passed.');
+
+const sameOrder = [{orderId:'SYN'}, {orderId:'SYN'}];
+context.window.opdTestState.lisResults = sameOrder;
+assert.deepEqual(sameOrder.map((_, i) => context.window.opdTestLisResultSequence(i)), [1, 2]);

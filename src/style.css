@@ -25687,3 +25687,7 @@ body:has(#view-opd_test[data-opdt-workspace="clinical"]) #patientTimelineModal {
 }
 
 #view-opd_test[role="dialog"].show-order-history[data-opdt-workspace="medication"] #opdTestRxRows { display:block !important; max-height:20dvh; overflow:auto }
+
+.opdt-lis-pdf-dialog .opd-lab-time {display:flex;align-items:center;justify-content:center;gap:10px;margin:6px 0;font-size:14px}
+.opd-lab-time select {padding:4px 8px;border:1px solid #9eb6cb;border-radius:4px;background:white;color:#123657}
+.opdt-lis-pdf-dialog:has(.opd-lab-time) .opdt-lis-pdf-frame {height:min(64vh,740px)}

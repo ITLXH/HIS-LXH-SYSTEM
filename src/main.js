@@ -11310,6 +11310,21 @@ function refreshEncounterBadges() {
   for (const button of document.querySelectorAll('#opdEncounterOrders button[data-service]')) {
     const item = summary[button.dataset.service];
     const badge = button.querySelector('b');
+    const fileCount = button.dataset.service === 'lab' && window.opdTestState.lisResults?.length;
+    if (button.dataset.service === 'lab') {
+      badge.onclick = fileCount ? event => {
+        event.stopPropagation();
+        if (quickOrderOrigin?.requestedTab === 'clinical' && window.opdTestSelectedVisit === visit)
+          window.opdTestOpenLisResult(0);
+      } : null;
+    }
+    if (fileCount) {
+      badge.textContent = String(fileCount);
+      badge.dataset.state = 'ready';
+      button.title = 'Lab · ' + fileCount + ' PDF · ' + window.opdTestLisVisitDateKey();
+      button.setAttribute('aria-label',button.title);
+      continue;
+    }
     badge.textContent = item.state === 'error' ? '?' : item.ready || '';
     badge.dataset.state = item.state;
     button.title = item.state === 'error' ? 'ກວດສະຖານະບໍ່ໄດ້' : !item.count ? 'ຍັງບໍ່ສັ່ງ'
@@ -21984,6 +21999,7 @@ window.opdTestRenderLisResults = function (options = {}) {
   const files = (Array.isArray(state.lisResults) ? [...state.lisResults] : [])
     .sort((a, b) => resultTimeValue(b) - resultTimeValue(a));
   state.lisResults = files;
+  refreshEncounterBadges();
   if (count) count.textContent = files.length;
   if (refresh) {
     refresh.disabled = Boolean(options.loading);
@@ -22022,24 +22038,12 @@ window.opdTestRenderLisResults = function (options = {}) {
     return;
   }
 
-  const uniqueResultOrders = new Map();
-  files.forEach(file => {
-    const orderId = String(file.orderId || '');
-    if (!orderId || uniqueResultOrders.has(orderId)) return;
-    uniqueResultOrders.set(orderId, { orderId, at: resultTimeValue(file) });
-  });
-  const resultOccurrenceByOrderId = new Map();
-  [...uniqueResultOrders.values()]
-    .sort((a, b) => a.at - b.at || a.orderId.localeCompare(b.orderId))
-    .forEach((entry, index) => resultOccurrenceByOrderId.set(entry.orderId, { sequence: index + 1 }));
-
   list.innerHTML = files.map((file, index) => {
-    const occurrence = resultOccurrenceByOrderId.get(String(file.orderId || ''));
     const url = window.opdTestHtml(file.publicUrl);
     return `<article class="opdt-lis-result-card">
       <span class="opdt-lis-result-icon"><i class="fas fa-file-pdf"></i></span>
       <div class="opdt-lis-result-main">
-        <strong title="${window.opdTestHtml(file.fileName)}">ຜົນກວດທີ່ ${occurrence?.sequence || index + 1}</strong>
+        <strong title="${window.opdTestHtml(file.fileName)}">ຜົນກວດທີ່ ${index + 1}</strong>
         <span class="opdt-lis-result-tests"><i class="fas fa-clock"></i> ເວລາ: ${window.opdTestHtml(window.opdTestLisFormatDateTime(file.uploadedAt))}</span>
         <div class="opdt-lis-result-meta">
           <span class="opdt-lis-result-chip is-ready"><i class="fas fa-circle-check"></i>ຜົນສຳເລັດ</span>
@@ -22047,7 +22051,7 @@ window.opdTestRenderLisResults = function (options = {}) {
         </div>
       </div>
       <div class="opdt-lis-result-actions">
-        <button type="button" class="btn btn-primary" onclick="window.opdTestOpenLisResult(${index}, ${occurrence?.sequence || index + 1}); return false;" title="View ຜົນກວດ"><i class="fas fa-eye"></i><span class="d-none d-xl-inline ms-1">ເບິ່ງ</span></button>
+        <button type="button" class="btn btn-primary" onclick="window.opdTestOpenLisResult(${index}, ${index + 1}); return false;" title="View ຜົນກວດ"><i class="fas fa-eye"></i><span class="d-none d-xl-inline ms-1">ເບິ່ງ</span></button>
         <a class="btn btn-outline-secondary" href="${url}" target="_blank" rel="noopener" title="ເປີດເພື່ອດາວໂຫຼດ"><i class="fas fa-download"></i></a>
       </div>
     </article>`;
@@ -22055,32 +22059,22 @@ window.opdTestRenderLisResults = function (options = {}) {
 };
 
 window.opdTestLisResultSequence = function (index) {
-  const files = Array.isArray(window.opdTestState.lisResults) ? window.opdTestState.lisResults : [];
-  const targetOrderId = String(files[Number(index)]?.orderId || '');
-  if (!targetOrderId) return Number(index) + 1;
-  const uniqueOrders = new Map();
-  files.forEach(file => {
-    const orderId = String(file.orderId || '');
-    if (!orderId || uniqueOrders.has(orderId)) return;
-    const date = new Date(file.uploadedAt || file.order?.completed_at || file.order?.order_datetime || 0);
-    uniqueOrders.set(orderId, Number.isNaN(date.getTime()) ? 0 : date.getTime());
-  });
-  const orderedIds = [...uniqueOrders.entries()]
-    .sort((a, b) => a[1] - b[1] || a[0].localeCompare(b[0]))
-    .map(entry => entry[0]);
-  const sequenceIndex = orderedIds.indexOf(targetOrderId);
-  return sequenceIndex >= 0 ? sequenceIndex + 1 : Number(index) + 1;
+  return Number(index) + 1;
 };
 
 window.opdTestOpenLisResult = async function (index, displaySequence) {
-  const file = window.opdTestState.lisResults?.[Number(index)];
+  const selectedVisit = window.opdTestSelectedVisit;
+  const files = [...(window.opdTestState.lisResults || [])];
+  let file = files[Number(index)];
   if (!file?.publicUrl) {
     window.opdTestSimpleAlert('ບໍ່ພົບໄຟລ໌', 'ກະລຸນາກົດໂຫຼດໃໝ່ ແລ້ວລອງອີກຄັ້ງ.', 'warning');
     return;
   }
   let objectUrl;
   try {
-    objectUrl = URL.createObjectURL(await window.fetchHisResultBlob(file.publicUrl));
+    const blob = await window.fetchHisResultBlob(file.publicUrl);
+    if (selectedVisit !== window.opdTestSelectedVisit) return;
+    objectUrl = URL.createObjectURL(blob);
   } catch (error) {
     window.opdTestSimpleAlert('ເປີດຜົນກວດບໍ່ສຳເລັດ', error.message || 'ກະລຸນາລອງໃໝ່.', 'error');
     return;
@@ -22091,6 +22085,11 @@ window.opdTestOpenLisResult = async function (index, displaySequence) {
     window.setTimeout(() => URL.revokeObjectURL(objectUrl), 60_000);
     return;
   }
+  const chooser = files.length > 1 ? `<label class="opd-lab-time">ເລືອກຜົນຕາມເວລາ
+    <select>${files.map((entry,i) => {
+      const time = window.opdTestLisFormatDateTime(entry.uploadedAt || entry.order?.completed_at || entry.order?.order_datetime);
+      return `<option value="${i}"${i === Number(index) ? ' selected' : ''}>${window.opdTestHtml(time)} · PDF ${i+1}${i === 0 ? ' (ລ່າສຸດ)' : ''}</option>`;
+    }).join('')}</select></label><span role="status"></span>` : '';
   const resolvedSequence = Number(displaySequence) || window.opdTestLisResultSequence(index);
   const visit = window.opdTestSelectedVisit || {};
   const patientFields = [
@@ -22107,8 +22106,39 @@ window.opdTestOpenLisResult = async function (index, displaySequence) {
   </div>`).join('');
   window.Swal.fire({
     title: `ຜົນກວດທີ່ ${resolvedSequence}`,
-    html: `<div class="opdt-lis-result-patient">${patientMeta}</div><iframe class="opdt-lis-pdf-frame" src="${window.opdTestHtml(objectUrl)}#toolbar=1&navpanes=0" title="${window.opdTestHtml(file.fileName)}"></iframe>`,
+    html: `${chooser}<div class="opdt-lis-result-patient">${patientMeta}</div><iframe class="opdt-lis-pdf-frame" src="${window.opdTestHtml(objectUrl)}#toolbar=1&navpanes=0" title="${window.opdTestHtml(file.fileName)}"></iframe>`,
     customClass: { popup: 'opdt-lis-pdf-dialog' },
+    didOpen(popup) {
+      const select = popup.querySelector('.opd-lab-time select');
+      if (!select) return;
+      const frame = popup.querySelector('.opdt-lis-pdf-frame');
+      const status = popup.querySelector('.opd-lab-time + span');
+      const deny = popup.querySelector('.swal2-deny');
+      select.onchange = async () => {
+        const next = files[Number(select.value)];
+        select.disabled = deny.disabled = true;
+        status.textContent = 'ກຳລັງໂຫຼດ…';
+        frame.style.visibility = 'hidden';
+        try {
+          const blob = await window.fetchHisResultBlob(next.publicUrl);
+          if (!popup.isConnected || popup !== window.Swal.getPopup() || selectedVisit !== window.opdTestSelectedVisit) return;
+          const previous = objectUrl;
+          objectUrl = URL.createObjectURL(blob);
+          file = next;
+          frame.src = objectUrl + '#toolbar=1&navpanes=0';
+          frame.title = file.fileName;
+          popup.querySelector('.swal2-title').textContent = 'ຜົນກວດທີ່ ' + (Number(select.value) + 1);
+          URL.revokeObjectURL(previous);
+          status.textContent = '';
+        } catch {
+          select.value = String(files.indexOf(file));
+          status.textContent = 'ໂຫຼດບໍ່ສຳເລັດ · ກຳລັງສະແດງໄຟລ໌ເດີມ';
+        } finally {
+          frame.style.visibility = '';
+          select.disabled = deny.disabled = false;
+        }
+      };
+    },
     showDenyButton: true,
     confirmButtonText: '<i class="fas fa-times"></i> ປິດ',
     denyButtonText: '<i class="fas fa-external-link-alt"></i> ເປີດໜ້າໃໝ່',
@@ -22146,7 +22176,9 @@ window.opdTestFetchLisResults = async function (options = {}) {
   const state = window.opdTestState;
   const patientId = window.opdTestLisPatientId();
   const visitDateKey = window.opdTestLisVisitDateKey();
-  const resultScopeKey = `${patientId}:${visitDateKey}`;
+  const selected = window.opdTestSelectedVisit;
+  const user = currentUser;
+  const resultScopeKey = [patientId,visitDateKey,selected?.visitId].join(":");
   if (!root || root.style.display === 'none' || !patientId || state.lisFetchInFlight) return;
 
   if (state.lisResultPatientId !== resultScopeKey) {
@@ -22157,6 +22189,10 @@ window.opdTestFetchLisResults = async function (options = {}) {
   }
 
   state.lisFetchInFlight = true;
+  const token = {};
+  state.lisFetchToken = token;
+  const current = () => state.lisFetchToken === token && selected === window.opdTestSelectedVisit &&
+    user === currentUser && patientId === window.opdTestLisPatientId() && visitDateKey === window.opdTestLisVisitDateKey();
   window.opdTestRenderLisResults({ loading: true });
   try {
     const orderResponse = await window.opdTestLisRequest('/api/data', {
@@ -22166,8 +22202,9 @@ window.opdTestFetchLisResults = async function (options = {}) {
       order: 'order_datetime.desc',
       limit: 80
     });
+    if (!current()) return;
     const orders = (Array.isArray(orderResponse.data) ? orderResponse.data : [])
-      .filter(order => window.getLocalDateKey(order?.order_datetime) === visitDateKey);
+      .filter(order => order.patient_id === patientId && window.getLocalDateKey(order?.order_datetime) === visitDateKey);
     const safeOrderIds = orders
       .map(order => String(order.order_id || '').replace(/[^A-Za-z0-9_-]/g, ''))
       .filter(Boolean);
@@ -22184,7 +22221,8 @@ window.opdTestFetchLisResults = async function (options = {}) {
     }
 
     const orderById = new Map(orders.map(order => [String(order.order_id || ''), order]));
-    const files = rawFiles.map(file => ({
+    if (!current()) return;
+    const files = rawFiles.filter(file => orderById.has(String(file.order_id))).map(file => ({
       id: file.id,
       orderId: String(file.order_id || ''),
       fileName: String(file.file_name || 'Laboratory report.pdf'),
@@ -22217,6 +22255,7 @@ window.opdTestFetchLisResults = async function (options = {}) {
       });
     }
   } catch (error) {
+    if (!current()) return;
     console.warn('Unable to load LIS results:', error);
     const message = error?.name === 'AbortError'
       ? 'LIS ຕອບກັບຊ້າເກີນໄປ'
@@ -22224,9 +22263,11 @@ window.opdTestFetchLisResults = async function (options = {}) {
     window.opdTestRenderLisResults({ error: message });
     if (options.manual) window.opdTestSimpleAlert('ດຶງຜົນ LIS ບໍ່ສຳເລັດ', message, 'error');
   } finally {
-    state.lisFetchInFlight = false;
-    document.getElementById('opdTestLisRefreshBtn')?.removeAttribute('disabled');
-    document.querySelector('#opdTestLisRefreshBtn i')?.classList.remove('fa-spin');
+    if (state.lisFetchToken === token) {
+      state.lisFetchInFlight = false;
+      document.getElementById('opdTestLisRefreshBtn')?.removeAttribute('disabled');
+      document.querySelector('#opdTestLisRefreshBtn i')?.classList.remove('fa-spin');
+    }
   }
 };
 
@@ -24076,6 +24117,8 @@ function canContinueOpdOrders() {
 }
 
 window.opdTestSaveAndContinueOrders = function (service) {
+  if (quickOrderOrigin?.review && service === 'lab' && window.opdTestState.lisResults?.length)
+    return window.opdTestOpenLisResult(0);
   if (quickOrderOrigin?.review) {
     const encounter = quickOrderOrigin;
     const { visit } = encounter;
