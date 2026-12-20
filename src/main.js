@@ -22106,8 +22106,8 @@ window.opdTestOpenLisResult = async function (index, displaySequence) {
   </div>`).join('');
   window.Swal.fire({
     title: `ຜົນກວດທີ່ ${resolvedSequence}`,
-    html: `${chooser}<div class="opdt-lis-result-patient">${patientMeta}</div><iframe class="opdt-lis-pdf-frame" src="${window.opdTestHtml(objectUrl)}#toolbar=1&navpanes=0" title="${window.opdTestHtml(file.fileName)}"></iframe>`,
-    customClass: { popup: 'opdt-lis-pdf-dialog' },
+    html: `${chooser}<div class="opdt-lis-result-patient">${patientMeta}</div><iframe class="opdt-lis-pdf-frame" src="${window.opdTestHtml(objectUrl)}#view=Fit&toolbar=1&navpanes=0" title="${window.opdTestHtml(file.fileName)}"></iframe>`,
+    customClass: { container: 'opd-report-screen', popup: 'opdt-lis-pdf-dialog' },
     didOpen(popup) {
       const select = popup.querySelector('.opd-lab-time select');
       if (!select) return;
@@ -22125,7 +22125,7 @@ window.opdTestOpenLisResult = async function (index, displaySequence) {
           const previous = objectUrl;
           objectUrl = URL.createObjectURL(blob);
           file = next;
-          frame.src = objectUrl + '#toolbar=1&navpanes=0';
+          frame.src = objectUrl + '#view=Fit&toolbar=1&navpanes=0';
           frame.title = file.fileName;
           popup.querySelector('.swal2-title').textContent = 'ຜົນກວດທີ່ ' + (Number(select.value) + 1);
           URL.revokeObjectURL(previous);

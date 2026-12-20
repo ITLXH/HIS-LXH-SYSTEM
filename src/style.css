@@ -19460,29 +19460,40 @@ small,
   color: var(--opdt-zone-color);
 }
 
+.swal2-container.opd-report-screen {
+  padding: 0 !important;
+  overflow: hidden;
+}
 .swal2-popup.opdt-lis-pdf-dialog {
-  width: min(1180px, 96vw);
-  padding: 0 0 14px;
+  width: 100% !important;
+  height: 100dvh !important;
+  max-width: none !important;
+  max-height: none !important;
+  padding: 0 !important;
+  border-radius: 0;
+  overflow: hidden;
+  grid-template-columns: auto minmax(0,1fr) auto;
+  grid-template-rows: auto auto auto minmax(0,1fr);
+  & .swal2-html-container {display:contents !important}
+  & .swal2-title {grid-area:1/1; padding:5px 12px; font-size:14px; align-self:center}
+  & .swal2-actions {grid-area:1/3; margin:0; padding:3px 6px; gap:5px}
+  & .swal2-actions button {margin:0; padding:5px 10px; font-size:13px}
+  & .opd-lab-time {grid-area:1/2; display:flex; align-items:center; justify-content:center; gap:8px; margin:4px; font-size:13px}
+  & .opd-lab-time select {min-width:0; padding:4px; border:1px solid #9eb6cb; border-radius:4px; background:white; color:#123657}
+  & .opd-lab-time + span {grid-area:2/1/3/-1}
+  & .opdt-lis-result-patient {grid-area:3/1/4/-1; padding:2px 6px; margin:0; border-radius:0; gap:2px; overflow:auto; max-height:20dvh}
+  & .opdt-lis-patient-field {display:flex; gap:6px; align-items:baseline; padding:2px 6px}
+  & .opdt-lis-patient-field span {white-space:nowrap}
+  & .opdt-lis-patient-field strong {white-space:normal; overflow-wrap:anywhere}
+  & .opdt-lis-pdf-frame {grid-area:4/1/5/-1; width:100%; height:100%; min-height:0; border:0; border-radius:0; background:#374151}
+  @media (max-width:720px) {
+    grid-template-rows:auto auto auto auto minmax(0,1fr);
+    & .opd-lab-time {grid-area:2/1/3/-1}
+    & .opd-lab-time + span {grid-row:3}
+    & .opdt-lis-result-patient {grid-row:4; grid-template-columns:repeat(2,minmax(0,1fr))}
+    & .opdt-lis-pdf-frame {grid-row:5}
+  }
 }
-
-.swal2-popup.opdt-lis-pdf-dialog .swal2-title {
-  padding: 14px 18px 8px;
-  font-size: 16px;
-  text-align: left;
-}
-
-.swal2-popup.opdt-lis-pdf-dialog .swal2-html-container {
-  margin: 0 14px;
-}
-
-.opdt-lis-pdf-frame {
-  width: 100%;
-  height: min(72vh, 780px);
-  border: 1px solid #cbd5e1;
-  border-radius: 4px;
-  background: #374151;
-}
-
 .opdt-lab-order-view-test {
   display: grid;
   gap: 3px;
@@ -25687,7 +25698,3 @@ body:has(#view-opd_test[data-opdt-workspace="clinical"]) #patientTimelineModal {
 }
 
 #view-opd_test[role="dialog"].show-order-history[data-opdt-workspace="medication"] #opdTestRxRows { display:block !important; max-height:20dvh; overflow:auto }
-
-.opdt-lis-pdf-dialog .opd-lab-time {display:flex;align-items:center;justify-content:center;gap:10px;margin:6px 0;font-size:14px}
-.opd-lab-time select {padding:4px 8px;border:1px solid #9eb6cb;border-radius:4px;background:white;color:#123657}
-.opdt-lis-pdf-dialog:has(.opd-lab-time) .opdt-lis-pdf-frame {height:min(64vh,740px)}
