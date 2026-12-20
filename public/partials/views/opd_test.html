@@ -469,8 +469,9 @@
           <button type="button" class="btn emr-his-btn-ghost opdt-emr-cancel-btn" onclick="window.opdTestRequestExit(); return false;">
             <i class="fas fa-times me-1"></i>ຍົກເລີກ
           </button>
+          <button type="button" class="btn emr-his-btn-primary opdt-clinical-only" id="opdContinueOrders" style="display:none" data-emr-action onclick="window.opdTestSaveAndContinueOrders()" title="ຮ່າງຢູ່ໃນແທັບນີ້ເທົ່ານັ້ນ">ບັນທຶກຮ່າງໃນແທັບນີ້ ແລະ ສັ່ງຕໍ່</button>
           <button type="submit" form="opdTestEmrForm" class="btn emr-his-btn-primary" id="opdTestCompleteBtn" data-emr-action>
-            <i class="fas fa-save me-2"></i>ບັນທຶກຜົນການກວດ
+            <i class="fas fa-save me-2"></i>ບັນທຶກ ແລະ ຈົບການກວດ
           </button>
         </div>
       </footer>

@@ -23738,7 +23738,7 @@ window.opdTestSetSaveStatus = function (mode, text) {
 window.opdTestDraftStorageKey = function () {
   const root = document.getElementById('view-opd_test');
   const patientId = root?.querySelector('.emr-his-chip-id')?.textContent?.trim() || 'demo-patient';
-  const visitStamp = Array.from(root?.querySelectorAll('.emr-his-chip') || [])
+  const visitStamp = window.opdTestSelectedVisit?.visitId || Array.from(root?.querySelectorAll('.emr-his-chip') || [])
     .map(chip => chip.textContent?.trim() || '')
     .find(text => /\d{2}\/\d{2}\/\d{4}/.test(text)) || 'current-visit';
   return `his_opd_test_draft_v3:${encodeURIComponent(patientId)}:${encodeURIComponent(visitStamp)}`;
@@ -23860,7 +23860,7 @@ window.opdTestSaveDraft = function (options = {}) {
   window.clearTimeout(state.autoSaveTimer);
   try {
     const payload = window.opdTestDraftPayload();
-    window.sessionStorage?.setItem(window.opdTestDraftStorageKey(), JSON.stringify(payload));
+    window.sessionStorage.setItem(window.opdTestDraftStorageKey(), JSON.stringify(payload));
     window.opdTestRememberDiagnoses?.(payload.diagnoses);
     window.opdTestRememberDisposition?.(payload.fields?.opdTestDischargeStatus);
     state.draftSavedAt = new Date(payload.savedAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
@@ -23870,6 +23870,7 @@ window.opdTestSaveDraft = function (options = {}) {
     if (!options.silent) {
       window.opdTestSimpleAlert('ບັນທຶກຮ່າງແລ້ວ', `ບັນທຶກໄວ້ໃນ session ເວລາ ${state.draftSavedAt}`, 'success');
     }
+    return true;
   } catch (error) {
     console.error('Unable to save OPD Test draft:', error);
     window.opdTestSetSaveStatus('unsaved', 'ບັນທຶກບໍ່ສຳເລັດ');
@@ -24144,6 +24145,28 @@ window.opdTestRequestExit = function (target = 'opd', options = {}) {
 };
 
 // Sign-off: only the fields marked required on the simplified form can block completion.
+function canContinueOpdOrders() {
+  const visit = quickOrderOrigin?.visit;
+  const state = window.opdTestState;
+  return quickOrderOrigin?.requestedTab === 'clinical' && !quickOrderOrigin.readOnly &&
+    !!visit?.visitId && visit.visitId === window.opdTestSelectedVisit?.visitId &&
+    !state.locked && !state.submitting && !state.medicationSaveBusy && !window.opdTestOrderHistorySaving &&
+    window.can('opd', 'edit') &&
+    ['Waiting OPD','Calling OPD','Waiting Lab','Calling Lab'].includes(window.normalizeVisitStatus(visit.status));
+}
+
+window.opdTestSaveAndContinueOrders = function () {
+  if (!canContinueOpdOrders()) return;
+  if (window.opdTestMedicationPickerDraft?.length || currentEMRLabPickerSelection?.length) {
+    return window.opdTestSimpleAlert('ຍັງມີລາຍການຄ້າງ', 'ກະລຸນາກວດລາຍການກ່ອນອອກ', 'warning');
+  }
+  if (!window.opdTestSaveDraft({ silent: true })) {
+    return window.opdTestSimpleAlert('ບັນທຶກຮ່າງບໍ່ສຳເລັດ', 'ກະລຸນາກວດ browser session', 'error');
+  }
+  quickOrderOrigin.dirty = false;
+  window.opdTestRequestExit();
+};
+
 window.opdTestCompleteVisit = function () {
   if (quickOrderOrigin && (quickOrderOrigin.readOnly || quickOrderOrigin.requestedTab !== 'clinical')) return;
   const state = window.opdTestState;
@@ -24239,8 +24262,8 @@ window.opdTestCompleteVisit = function () {
 
   if (window.Swal?.fire) {
     window.Swal.fire({
-      title: 'ຢືນຢັນບັນທຶກຜົນການກວດ',
-      html: '<div style="text-align:left;">ກະລຸນາກວດສອບ Diagnosis, Lab, Rx ແລະ Visit Disposition ກ່ອນບັນທຶກ.</div>',
+      title: 'ຢືນຢັນຈົບການກວດ?',
+      html: '<div style="text-align:left;">ກະລຸນາກວດສອບ Diagnosis, Lab, Rx ແລະ Visit Disposition ກ່ອນບັນທຶກ.<br>ຫຼັງຈົບການກວດຈະສັ່ງ Lab, US, X-Ray ແລະ PMC ເພີ່ມຈາກຄິວບໍ່ໄດ້.</div>',
       icon: 'question',
       showCancelButton: true,
       confirmButtonText: 'ຢືນຢັນບັນທຶກ',
@@ -24248,7 +24271,7 @@ window.opdTestCompleteVisit = function () {
     }).then(result => { if (result.isConfirmed) void finish(); });
     return;
   }
-  if (window.confirm('ຢືນຢັນບັນທຶກຜົນການກວດບໍ?')) void finish();
+  if (window.confirm('ຈົບການກວດແລ້ວຈະສັ່ງເພີ່ມຈາກຄິວບໍ່ໄດ້. ຢືນຢັນບໍ?')) void finish();
 };
 
 // ==========================================
@@ -26526,11 +26549,13 @@ window.opdTestRefreshSimple = function () {
 
   root.querySelectorAll('input, textarea, select').forEach(control => { control.disabled = state.locked || state.submitting; });
   root.querySelectorAll('[data-emr-action]').forEach(button => { button.disabled = state.locked || state.submitting; });
+  const continueButton = document.getElementById('opdContinueOrders');
+  if (continueButton) continueButton.style.setProperty('display', canContinueOpdOrders() ? 'inline-flex' : 'none', 'important');
   const completeButton = document.getElementById('opdTestCompleteBtn');
   if (completeButton) {
     completeButton.innerHTML = state.submitting
       ? '<span class="spinner-border spinner-border-sm" aria-hidden="true"></span><span>ກຳລັງບັນທຶກ...</span>'
-      : '<i class="fas fa-save"></i><span>ບັນທຶກຜົນການກວດ</span>';
+      : '<i class="fas fa-save"></i><span>ບັນທຶກ ແລະ ຈົບການກວດ</span>';
   }
 
   const signature = document.getElementById('opdTestSignatureLine');

@@ -1,0 +1,3 @@
+# OPD save release 2026-12-20
+Requested production deployment from d9722c8 excluding Observe and IPD. Separate same-tab session draft and return to queue from final completion. Use visit ID for draft lookup and warn before closing. No database changes.
+Edge http://localhost:5173/opd isolated synthetic build opd1220a passed draft return, opening Lab, US, X-Ray and medication, then restoration of complaint. Completed and Pharmacy remain locked for new queue orders. Build, OPD persistence, departments, print, clinical reads, auth and security passed. The newer workspace atomic client script is absent on this release branch. No live orders, cross-device drafts or patient edits tested. Verify published version and UI assets after push.
