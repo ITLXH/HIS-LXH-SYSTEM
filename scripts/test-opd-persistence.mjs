@@ -180,23 +180,25 @@ const [opdViewSource, opdTestViewSource, mainSource] = await Promise.all([
   readFile(new URL('../public/partials/views/opd_test.html', import.meta.url), 'utf8'),
   readFile(new URL('../src/main.js', import.meta.url), 'utf8')
 ]);
-assert.match(opdViewSource, /ແພດຜູ້ກວດ/);
-assert.match(opdViewSource, /ປະກັນ \/ ອົງກອນ/);
-assert.ok(mainSource.includes('[r.title, r.patientName]'));
-assert.ok(opdViewSource.includes('<th>ເພດ / ອາຍຸ</th>'));
-assert.equal(opdViewSource.match(/<th[ >]/g).length,23);
-assert.doesNotMatch(opdViewSource, /<th>ຄຳສັ່ງ \/ Order<\/th>/);
-assert.match(opdViewSource, /<th>ສະຖານະ<\/th>/);
+assert.match(opdViewSource, /ເປີດການກວດ/);
+assert.match(opdViewSource, /ອົງກອນ.*ປະກັນ/);
+assert.match(opdViewSource, />ເພດ<.*>ອາຍຸ<.*>ວັນເດືອນປີເກີດ</);
+assert.match(mainSource, /field\(r.patientId\).*\r?\n.*r.title,r.patientName/);
+assert.match(opdViewSource, /<th>ສະຖານະການກວດ<\/th>/);
 assert.match(mainSource, /Insurance_Company, Insurance_Code/);
 assert.match(mainSource, /ຍັງບໍ່ກຳນົດ/);
-assert.match(mainSource, /colspan="23"/);
-assert.match(mainSource, /formatOpdQueueGender/);
-assert.match(mainSource, /renderOpdQueueOrderBadges/);
-assert.match(mainSource, /openOpdQueueOrderWorkspace/);
-assert.match(mainSource, /class="opd-queue-status-cell"/);
-assert.match(mainSource, /aria-label="ຄຳສັ່ງ"/);
+assert.equal((opdViewSource.match(/<th\b/g) || []).length, 14);
+assert.doesNotMatch(opdViewSource, /opd-measure|ຄຳສັ່ງ/);
+assert.match(opdViewSource, />Lab<.*>US<.*>X-Ray<.*>PMC</);
+assert.match(mainSource, /queueTableBody.*colspan="14"/);
+assert.match(mainSource, /queueTableBody.*getHospitalTableLoadingRow\(14\)/);
+const queue = mainSource.slice(mainSource.indexOf('function renderQueueProgress'), mainSource.indexOf("$('#queueTableBody').html(h);", mainSource.indexOf('function renderQueueProgress')));
+assert.match(queue, /formatOpdQueueGender/);
+assert.doesNotMatch(queue, /openOpdQueueOrderWorkspace|opd-more|queueVitals/);
+assert.match(queue, /btn-timeline/);
+assert.match(queue, /openSelectedOpdEncounter/);
+assert.match(queue, /service-progress/);
 assert.match(opdTestViewSource, /opdTestAssignDoctor\(this\.value\)/);
 assert.match(mainSource, /update\(\{ Doctor_Name: doctorName \}\)/);
-assert.match(mainSource, /data-opd-doctor/);
 
 console.log('OPD persistence checks passed');

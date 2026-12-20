@@ -86,6 +86,7 @@
         <div class="emr-his-vital-tile"><i class="fas fa-weight"></i><div><span class="emr-his-vital-key">Wt</span><span class="emr-his-vital-val" id="opdTestVitalWeight">—</span></div></div>
         <div class="emr-his-vital-tile"><i class="fas fa-ruler-vertical"></i><div><span class="emr-his-vital-key">Ht</span><span class="emr-his-vital-val" id="opdTestVitalHeight">—</span></div></div>
         <div class="emr-his-vital-tile"><i class="fas fa-calculator"></i><div><span class="emr-his-vital-key">BMI</span><span class="emr-his-vital-val" id="opdTestVitalBmi">—</span></div></div>
+        <button type="button" id="opdVisitHistory" class="btn-timeline"><i class="fas fa-history"></i> ປະຫວັດ <strong></strong></button>
       </section>
 
       <div class="emr-his-body opdt-emr-body">
@@ -116,7 +117,7 @@
                         <span>ອາການສຳຄັນ / Chief Complaint</span>
                         <em>*</em>
                       </label>
-                      <textarea class="form-control" id="opdTestCc" rows="2" placeholder="ອາການຫຼັກ ແລະ ໄລຍະເວລາ..."></textarea>
+                      <textarea class="form-control" id="opdTestCc" rows="2"></textarea>
                     </div>
                   </div>
                   <div class="col-12" id="opdTestSecHo">
@@ -125,7 +126,7 @@
                         <b>H/O</b>
                         <span>ປະຫວັດອາການປັດຈຸບັນ / History of Present Illness</span>
                       </label>
-                      <textarea class="form-control" id="opdTestHpi" rows="2" placeholder="ເລີ່ມມີອາການເມື່ອໃດ ແລະ ເປັນມາແນວໃດ..."></textarea>
+                      <textarea class="form-control" id="opdTestHpi" rows="2"></textarea>
                     </div>
                   </div>
                   <div class="col-12" id="opdTestSecPhe">
@@ -134,7 +135,7 @@
                         <b>PHE</b>
                         <span>ປະຫວັດພະຍາດເກົ່າ / Past History</span>
                       </label>
-                      <textarea class="form-control" id="opdTestPhe" rows="2" placeholder="ພະຍາດປະຈຳຕົວ, ປະຫວັດຜ່າຕັດ ຫຼື ປະຫວັດການຮັກສາ..."></textarea>
+                      <textarea class="form-control" id="opdTestPhe" rows="2"></textarea>
                     </div>
                   </div>
                   <div class="col-12" id="opdTestSecPe">
@@ -143,7 +144,7 @@
                         <b>PE</b>
                         <span>ຜົນກວດຮ່າງກາຍ / Physical Examination</span>
                       </label>
-                      <textarea class="form-control" id="opdTestPe" rows="2" placeholder="ຜົນກວດຮ່າງກາຍ..."></textarea>
+                      <textarea class="form-control" id="opdTestPe" rows="2"></textarea>
                     </div>
                   </div>
                   <div class="col-12 opdt-clinical-column-heading opdt-clinical-column-heading-treatment">
@@ -158,8 +159,7 @@
                         <em>*</em>
                       </label>
                       <div>
-                        <select class="form-select" id="opdTestDiagnosis" multiple aria-describedby="opdTestDiagnosisHelp"></select>
-                        <small class="form-text text-muted" id="opdTestDiagnosisHelp"><i class="fas fa-keyboard me-1" aria-hidden="true"></i>ພິມ Diagnosis ເອງ ແລ້ວກົດ Enter; ລາຍການທີ່ເຄີຍບັນທຶກຈະສະແດງໃຫ້ເລືອກຄັ້ງຕໍ່ໄປ</small>
+                        <select class="form-select" id="opdTestDiagnosis" multiple></select>
                       </div>
                     </div>
                   </div>
@@ -195,7 +195,7 @@
                         <b>Tx</b>
                         <span>ການປິ່ນປົວ / Treatment</span>
                       </label>
-                      <textarea class="form-control" id="opdTestPlan" rows="2" placeholder="ແຜນການປິ່ນປົວ..."></textarea>
+                      <textarea class="form-control" id="opdTestPlan" rows="2"></textarea>
                     </div>
                   </div>
                   <div class="col-12" id="opdTestSecAdvice">
@@ -204,7 +204,7 @@
                         <b>Adv.</b>
                         <span>ຄຳແນະນຳ / Advice</span>
                       </label>
-                      <textarea class="form-control" id="opdTestAdvice" rows="2" placeholder="ຄຳແນະນຳ ຫຼື ຄຳເຕືອນ..."></textarea>
+                      <textarea class="form-control" id="opdTestAdvice" rows="2"></textarea>
                     </div>
                   </div>
                   <div class="col-12 opdt-inline-orders-wrap">
@@ -393,6 +393,14 @@
                     </div>
                   </div>
                   <div class="col-12">
+                    <div class="encounter-section-title encounter-order-title">ການສັ່ງກວດ ແລະ ສັ່ງຢາ <small>Orders &amp; Prescription</small></div>
+                    <div id="opdEncounterOrders" class="d-flex gap-2 flex-wrap p-2" style="display:none!important" role="group" aria-label="ສັ່ງກວດ ແລະ ສັ່ງຢາ">
+                      <button type="button" class="btn btn-outline-primary" data-emr-action data-service="lab" onclick="window.opdTestSaveAndContinueOrders(this.dataset.service)"><i class="fas fa-syringe me-2"></i>Lab <b aria-hidden="true"></b></button>
+                      <button type="button" class="btn btn-outline-primary" data-emr-action data-service="ultrasound" onclick="window.opdTestSaveAndContinueOrders(this.dataset.service)"><i class="fas fa-wave-square me-2"></i>US <b aria-hidden="true"></b></button>
+                      <button type="button" class="btn btn-outline-primary" data-emr-action data-service="xray" onclick="window.opdTestSaveAndContinueOrders(this.dataset.service)"><i class="fas fa-x-ray me-2"></i>X-Ray <b aria-hidden="true"></b></button>
+                      <button type="button" class="btn btn-outline-primary" data-emr-action data-service="medication" onclick="window.opdTestSaveAndContinueOrders(this.dataset.service)"><i class="fas fa-pills me-2"></i>PMC <b aria-hidden="true"></b></button>
+                    </div>
+                    <div class="encounter-section-title">ສະຫຼຸບການກວດ ແລະ ນັດໝາຍ <small>Disposition &amp; Follow-up</small></div>
                     <div class="opdt-paper-closing-grid">
                       <div id="opdTestSecDoctor">
                         <label class="form-label fw-bold required" for="opdTestDoctor">ແພດຜູ້ກວດ / Doctor</label>
@@ -406,7 +414,9 @@
                       </div>
                       <div id="opdTestSecDischarge">
                         <label class="form-label fw-bold text-danger required" for="opdTestDischargeStatus">ຜົນສະຫຼຸບການກວດ / Visit Disposition</label>
-                        <input type="text" class="form-control" id="opdTestDischargeStatus" list="opdTestDispositionSuggestions" autocomplete="off" placeholder="ພິມ ຫຼື ເລືອກຜົນສະຫຼຸບ..." required aria-required="true" oninput="window.opdTestSetDisposition(this.value)">
+                        <div class="opd-disposition-picker">
+                        <input type="text" class="form-control" id="opdTestDischargeStatus" list="opdTestDispositionSuggestions" autocomplete="off" required aria-required="true" oninput="window.opdTestSetDisposition(this.value)">
+                        <div id="opdDispositionList" role="listbox" aria-label="Visit Disposition" hidden></div>
                         <datalist id="opdTestDispositionSuggestions">
                           <option value="Home">ກັບບ້ານ / Home</option>
                           <option value="Observe">ຕິດຕາມອາການ OPD / OPD Observation</option>
@@ -414,6 +424,7 @@
                           <option value="Refer">ສົ່ງຕໍ່ໂຮງໝໍອື່ນ / Transfer</option>
                           <option value="LAMA">ປະຕິເສດການຮັກສາ / LAMA</option>
                         </datalist>
+                        </div>
                       </div>
                     </div>
                     <div class="opdt-disposition-details" id="opdTestDispositionDetails" hidden>
@@ -431,16 +442,16 @@
                       <div class="opdt-disposition-detail opdt-disposition-detail-grid" id="opdTestTransferFields" hidden>
                         <div>
                           <label class="form-label fw-bold required" for="opdTestTransferHospital">ໂຮງໝໍປາຍທາງ / Destination Hospital</label>
-                          <input type="text" class="form-control" id="opdTestTransferHospital" placeholder="ລະບຸໂຮງໝໍປາຍທາງ...">
+                          <input type="text" class="form-control" id="opdTestTransferHospital">
                         </div>
                         <div>
                           <label class="form-label fw-bold required" for="opdTestTransferReason">ເຫດຜົນສົ່ງຕໍ່ / Transfer Reason</label>
-                          <input type="text" class="form-control" id="opdTestTransferReason" placeholder="ລະບຸເຫດຜົນສົ່ງຕໍ່...">
+                          <input type="text" class="form-control" id="opdTestTransferReason">
                         </div>
                       </div>
                       <div class="opdt-disposition-detail" id="opdTestLamaFields" hidden>
                         <label class="form-label fw-bold required" for="opdTestLamaReason">ເຫດຜົນປະຕິເສດການຮັກສາ / LAMA Reason</label>
-                        <textarea class="form-control" id="opdTestLamaReason" rows="2" placeholder="ບັນທຶກເຫດຜົນ ແລະຄຳອະທິບາຍທີ່ໄດ້ໃຫ້ຄົນເຈັບ..."></textarea>
+                        <textarea class="form-control" id="opdTestLamaReason" rows="2"></textarea>
                       </div>
                     </div>
                   </div>
@@ -454,24 +465,13 @@
 
       <footer class="emr-his-footer opdt-emr-footer">
         <div class="emr-his-footer-meta">
-          <i class="fas fa-info-circle"></i>
-          <span id="opdTestCompleteReason">ການວິນິດໄສ ແລະ ຜົນສະຫຼຸບການກວດເປັນຂໍ້ບັງຄັບ.</span>
-          <span class="opdt-save-state is-unsaved" id="opdTestSaveStatus" role="status" aria-live="polite">ຍັງບໍ່ບັນທຶກ</span>
+          <span id="opdTestSaveStatus" role="status" aria-live="polite"></span>
         </div>
         <div class="emr-his-footer-actions">
-          <button type="button" class="opdt-medication-footer-confirm btn btn-primary btn-sm fw-bold" onclick="window.opdTestConfirmMedicationPicker()"><i class="fas fa-check me-1"></i>ຢືນຢັນລາຍການຢາ</button>
-          <button type="button" class="btn emr-his-btn-ghost opdt-emr-draft-btn" data-emr-action onclick="window.opdTestSaveDraft(); return false;" title="ບັນທຶກຮ່າງ" aria-label="ບັນທຶກຮ່າງ">
-            <i class="far fa-save"></i>
-          </button>
-          <button type="button" class="btn emr-his-btn-ghost btn-opd-print opdt-clinical-only" onclick="window.opdTestPrintOpdCard(); return false;" title="ພິມໃບ OPD">
-            <i class="fas fa-print me-1"></i>ພິມໃບ OPD
-          </button>
-          <button type="button" class="btn emr-his-btn-ghost opdt-emr-cancel-btn" onclick="window.opdTestRequestExit(); return false;">
-            <i class="fas fa-times me-1"></i>ຍົກເລີກ
-          </button>
-          <button type="button" class="btn emr-his-btn-primary opdt-clinical-only" id="opdContinueOrders" style="display:none" data-emr-action onclick="window.opdTestSaveAndContinueOrders()" title="ຮ່າງຢູ່ໃນແທັບນີ້ເທົ່ານັ້ນ">ບັນທຶກຮ່າງໃນແທັບນີ້ ແລະ ສັ່ງຕໍ່</button>
-          <button type="submit" form="opdTestEmrForm" class="btn emr-his-btn-primary" id="opdTestCompleteBtn" data-emr-action>
-            <i class="fas fa-save me-2"></i>ບັນທຶກ ແລະ ຈົບການກວດ
+          <button type="button" class="btn emr-his-btn-ghost opdt-emr-draft-btn" data-emr-action onclick="window.opdTestSaveDraft()" title="ບັນທຶກຮ່າງ" aria-label="ບັນທຶກຮ່າງ"><i class="far fa-save"></i></button>
+          <button type="button" class="btn emr-his-btn-primary opdt-clinical-only" id="opdContinueOrders" style="display:none" data-emr-action onclick="window.opdTestSaveAndContinueOrders()" title="ຮ່າງຢູ່ໃນແທັບນີ້ເທົ່ານັ້ນ"><i class="far fa-save"></i> ບັນທຶກຮ່າງ</button>
+          <button type="submit" form="opdTestEmrForm" class="btn emr-his-btn-primary opdt-clinical-only" id="opdTestCompleteBtn" data-emr-action>
+            <i class="fas fa-save me-2"></i>ບັນທຶກການກວດ
           </button>
         </div>
       </footer>

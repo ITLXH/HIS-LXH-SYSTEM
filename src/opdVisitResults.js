@@ -123,21 +123,42 @@ export function watchVisitResults({client,table,targets,allowed,paint,canReadPmc
   }};
 }
 
+export function queueSignal(key,item,warning='') {
+  const label={lab:'Lab',ultrasound:'US',xray:'X-Ray',medication:'PMC'}[key];
+  const done=key==='medication'?'ຈ່າຍຢາ':'ໄດ້ຜົນ';
+  const state=item.state==='error'?'error':!item.count?'none':item.ready>=item.count?'ready':item.ready?'progress':'pending';
+  const text=state==='error'?'ໂຫຼດບໍ່ສຳເລັດ':state==='none'?'ຍັງບໍ່ສັ່ງ':
+    state==='pending'?(key==='medication'?'ລໍຖ້າຈ່າຍຢາ':'ສັ່ງແລ້ວ ລໍຖ້າຜົນ'):
+    done+(state==='ready'?'ຄົບແລ້ວ':'ບາງສ່ວນ');
+  return {state,percent:item.count ? Math.round(100*item.ready/item.count) : 0,description:label+' · '+text+(item.count?' '+item.ready+'/'+item.count:'')+warning};
+}
+
+export function updateQueueSignal(el,item,warning) {
+  const signal=queueSignal(el.dataset.service,item,warning);
+  el.className='is-'+signal.state;
+  el.style.setProperty('--received',signal.percent+'%');
+  el.setAttribute('aria-label',signal.description);
+}
+
 export function paintServiceCounts(node,row,canStart) {
   const summary=row && buildOpdQueueOrderSummary(row);
-  for (const b of node.querySelectorAll('button[data-service]')) {
+  for (const b of node.querySelectorAll('[data-service]')) {
     const type=b.dataset.service;
     if (type==='lab') continue;
     const item=summary?.[type] || {state:'error',count:0,ready:0};
+    if (b.tagName==='SPAN') {
+      updateQueueSignal(b,item,type==='medication' && row?.pmcUnavailable?' · PMC ⚠ ອ່ານໄດ້ສະເພາະ HIS':'');
+      continue;
+    }
     const error=item.state==='error';
     const value=error?'?':item.count?item.ready+'/'+item.count:canStart?'+':'—';
     const label={ultrasound:'Ultrasound',xray:'X-Ray',medication:'Pharmacy'}[type];
     const status=error?'ໂຫຼດບໍ່ສຳເລັດ':!item.count?'ຍັງບໍ່ສັ່ງ':(type==='medication'?'ຈ່າຍຢາ ':'ຮັບຜົນ ')+value;
     b.title=label+' · '+status+(type==='medication' && row?.pmcUnavailable?' · PMC ⚠ '+row.pmcUnavailable+' · ອ່ານໄດ້ສະເພາະ HIS':'');
     b.setAttribute('aria-label',b.title);
-    b.disabled=!canStart && !item.count;
+    if (b.tagName === 'BUTTON') b.disabled=!canStart && !item.count;
     b.dataset.ready=item.ready;
-    b.className='opd-queue-order-chip is-'+item.state;
-    b.querySelector('b').textContent=value;
+    b.className='opd-queue-order-chip '+'is-'+item.state;
+    b.querySelector('b').textContent=b.closest?.('.order-icons') && !error ? (item.ready || '') : value;
   }
 }

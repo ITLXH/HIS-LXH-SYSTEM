@@ -3,16 +3,7 @@
     <div>
       <h3 class="fw-bold m-0 text-dark"><i class="fas fa-user-md text-info me-2"></i>ຫ້ອງກວດແພດ (OPD)</h3>
     </div>
-    <div class="opd-modes" role="group" aria-label="ມຸມມອງ">
-      <button type="button" popovertarget="opd-views">ມຸມມອງ · <span id="opd-view-name">Simple</span> ▾</button>
-      <div popover id="opd-views" class="opd-options">
-        <button type="button" data-mode="simple">Simple · ແບບງ່າຍ</button>
-        <button type="button" data-mode="compact">Compact · ກະທັດຮັດ</button>
-        <button type="button" data-mode="detail">Detailed · ລະອຽດ</button>
-        <button type="button" data-mode="custom" popovertarget="opd-columns">ເລືອກຖັນ ▸</button>
-        <div popover id="opd-columns" class="opd-options"></div>
-      </div>
-    </div>
+
     <div class="d-flex align-items-center gap-2">
       <div class="d-flex align-items-center bg-white border rounded px-2 py-1 shadow-sm">
         <i class="far fa-calendar-alt text-info me-2"></i>
@@ -30,31 +21,13 @@
   </div>
   <div class="card card-outline card-info shadow-sm">
     <div class="card-body table-responsive p-0">
-      <table id="queueTable" class="table table-hover align-middle mb-0">
-        <thead class="bg-light">
-          <tr>
-            <th>ວັນທີ ແລະ ເວລາ</th>
-            <th>LXH ຄົນເຈັບ</th>
-            <th>ຄົນເຈັບ</th>
-            <th>ເພດ / ອາຍຸ</th>
-            <th>ຫ້ອງກວດ</th>
-            <th>ແພດຜູ້ກວດ</th>
-            <th>ປະກັນ / ອົງກອນ</th>
-            <th scope="col" class="opd-measure">BP<br>mmHg</th>
-            <th scope="col" class="opd-measure">TEMP<br>°C</th>
-            <th scope="col" class="opd-measure">PR<br>bpm</th>
-            <th scope="col" class="opd-measure">RR<br>/min</th>
-            <th scope="col" class="opd-measure">SpO₂<br>%</th>
-            <th scope="col" class="opd-measure">WT<br>kg</th>
-            <th scope="col" class="opd-measure">HT<br>cm</th>
-            <th scope="col" class="opd-measure">BMI</th>
-            <th>ສະຖານະ</th>
-            <th>ເປີດກວດ</th>
-            <th>Lab</th><th title="Ultrasound">US</th><th>X-Ray</th><th title="Pharmacy">Rx</th>
-            <th class="queue-past-visits">ປະຫວັດ</th>
-            <th class="text-center">ຈັດການ</th>
-          </tr>
-        </thead>
+      <table id="queueTable" data-mode="status" class="table table-hover align-middle mb-0">
+        <thead><tr>
+          <th>ວັນທີ ແລະ ເວລາ</th><th>HN</th><th>ຊື່ ແລະ ນາມສະກຸນ</th>
+          <th>ເພດ</th><th>ອາຍຸ</th><th>ວັນເດືອນປີເກີດ</th><th>ອົງກອນ/ປະກັນໄພ</th>
+          <th>ເປີດການກວດ</th><th>Lab</th><th>US</th><th>X-Ray</th><th>PMC</th>
+          <th>ສະຖານະການກວດ</th><th>ຈັດການ</th>
+        </tr></thead>
         <tbody id="queueTableBody"></tbody>
       </table>
     </div>

@@ -10,7 +10,10 @@ assert.equal(escapeHisHtml(null), '');
 
 const mainSource = await readFile(new URL('../src/main.js', import.meta.url), 'utf8');
 assert.match(mainSource, /data-pid="\$\{escapeHisHtml\(r\.patientId\)\}"/);
-assert.match(mainSource, /window\.triggerOpdQueuePublicCall\(\$\{i\}\)/);
+// The OPD queue now exposes history and indexed encounter editing only.
+const queueMarkup = mainSource.slice(mainSource.indexOf('window.loadQueue = async function'), mainSource.indexOf("$('#queueTableBody').html(h);",mainSource.indexOf('window.loadQueue = async function')));
+assert.match(queueMarkup, /window\.openSelectedOpdEncounter\(\$\{i\},this\)/);
+assert.doesNotMatch(queueMarkup, /onclick="[^"]*(?:triggerOpdQueuePublicCall|triggerPublicCall|openOpdQueueOrderWorkspace|deleteVisitFlow)/);
 assert.doesNotMatch(mainSource, /window\.triggerPublicCall\('\$\{r\.visitId\}'/);
 assert.doesNotMatch(mainSource, /window\.deleteVisitFlow\('\$\{r\.visitId\}'/);
 
