@@ -202,3 +202,9 @@ assert.match(opdTestViewSource, /opdTestAssignDoctor\(this\.value\)/);
 assert.match(mainSource, /update\(\{ Doctor_Name: doctorName \}\)/);
 
 console.log('OPD persistence checks passed');
+
+// Completed visits must expose the saved encounter without restoring a draft.
+assert.ok(mainSource.includes('complete ? opdReviewButton(i)'));
+assert.ok(mainSource.includes('open.outerHTML = opdReviewButton(index)'));
+assert.ok(mainSource.includes('locked: Boolean(quickOrderOrigin?.review)'));
+assert.ok(mainSource.includes('!quickOrderOrigin?.readOnly && window.opdTestRestoreDraft()'));

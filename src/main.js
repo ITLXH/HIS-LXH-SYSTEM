@@ -10911,6 +10911,10 @@ window.triggerOpdTestNotification = function () {
   window.showOpdDesktopNotification('ທົດສອບ — ນາງສາວ ສຸກ', window.getOpdMyRoom() || 'OPD ທົ່ວໄປ');
 };
 
+function opdReviewButton(index) {
+  return `<button type="button" class="btn opd-open opd-review" onclick="window.openSelectedOpdEncounter(${index},this)"><i class="fas fa-eye"></i> ເບິ່ງຜົນ</button>`;
+}
+
 window.openSelectedOpdEncounter = function (index, button) {
   return window.openOpdQueueOrderWorkspace(index, 'clinical', button);
 };
@@ -10956,7 +10960,7 @@ function showQueueDocument() {
   const title = root.querySelector('.opdt-emr-titlebar');
   const heading = document.createElement('strong');
   heading.id = 'queueDocumentTitle';
-  heading.textContent = labels[origin.requestedTab] + ' · Visit ' + origin.visit.visitId;
+  heading.textContent = (origin.review ? 'ເບິ່ງຜົນການກວດ · ອ່ານຢ່າງດຽວ' : labels[origin.requestedTab]) + ' · Visit ' + origin.visit.visitId;
   title.prepend(heading);
   root.classList.remove('show-order-history');
   if (origin.requestedTab !== 'clinical' && !origin.readOnly) {
@@ -11261,10 +11265,11 @@ window.openOpdQueueOrderWorkspace = function (index, requestedTab, button, skipP
   const editable = window.can('opd', 'edit');
   if (requestedTab === 'clinical' && !editable) return;
   const active = ['Waiting OPD','Calling OPD','Waiting Lab','Calling Lab'].includes(window.normalizeVisitStatus(visit.status));
-  const readOnly = !editable || (!active && requestedTab !== 'clinical');
+  const review = requestedTab === 'clinical' && button?.classList.contains('opd-review');
+  const readOnly = review || !editable || (!active && requestedTab !== 'clinical');
   window.opdTestPendingOrderTab = requestedTab;
   const showResult = requestedTab !== 'medication' && Number(button?.dataset.ready) > 0;
-  quickOrderOrigin = { button, scroll: window.scrollY, requestedTab, readOnly, visit, dirty: false, showResult };
+  quickOrderOrigin = { button, scroll: window.scrollY, requestedTab, readOnly, review, visit, dirty: false, showResult };
   window.openOPDTest(Number(index), true);
 };
 
@@ -11367,7 +11372,7 @@ window.loadQueue = async function () {
         const dob = String(r.dob || '—').replace(/^(\d{4})-(\d{2})-(\d{2}).*$/, '$3/$2/$1');
         const field = value => escapeHisHtml(String(value || '—'));
         const edit = window.can('opd','edit') ? `<button type="button" class="btn opd-edit" title="ແກ້ໄຂ" aria-label="ແກ້ໄຂ" onclick="window.openSelectedOpdEncounter(${i},this)"><i class="fas fa-edit"></i></button>` : '';
-        const open = edit && !complete && ['Waiting OPD','Calling OPD','Waiting Lab','Calling Lab'].includes(status)
+        const open = edit && complete ? opdReviewButton(i) : edit && ['Waiting OPD','Calling OPD','Waiting Lab','Calling Lab'].includes(status)
           ? `<button type="button" class="btn opd-open" onclick="window.openSelectedOpdEncounter(${i},this)"><i class="fas fa-stethoscope"></i> ເປີດກວດ</button>` : '—';
         h += `<tr data-visit-id="${field(r.visitId)}">
           <td data-order="${escapeHisHtml(r.rawDate || '')}">${field(r.date)} ${field(r.time)}</td>
@@ -21681,7 +21686,7 @@ window.opdTestApplySelectedVisit = function () {
   const rawAllergy = String(visit.allergy || '').trim();
   const hasAllergy = Boolean(rawAllergy && !/^(none|no|ບໍ່ມີ|-)$/i.test(rawAllergy));
   Object.assign(state, {
-    locked: false,
+    locked: Boolean(quickOrderOrigin?.review),
     submitting: false,
     validationAttempted: false,
     restoringDraft: false,
@@ -21777,7 +21782,7 @@ window.opdTestApplySelectedVisit = function () {
   setValue('opdTestDeptPicker', state.dept);
 
   const doctor = document.getElementById('opdTestDoctor');
-  const doctorName = String(visit.doctor || currentUser?.name || '').trim();
+  const doctorName = String(visit.doctor || (quickOrderOrigin?.review ? '—' : currentUser?.name) || '').trim();
   if (doctor && doctorName) {
     if (!Array.from(doctor.options).some(option => option.value === doctorName)) doctor.add(new Option(doctorName, doctorName));
     doctor.value = doctorName;
@@ -23980,7 +23985,7 @@ window.opdTestRequestExit = function (target = 'opd', options = {}) {
   const leave = () => {
     const encounter = quickOrderOrigin?.encounter;
     const selected = window.opdTestSelectedVisit;
-    if (target === 'opd' && encounter && !state.locked && currentUser === quickOrderOrigin.user &&
+    if (target === 'opd' && encounter && (!state.locked || encounter.review) && currentUser === quickOrderOrigin.user &&
         selected?.visitId === encounter.visit.visitId && selected.patientId === encounter.visit.patientId &&
         window.can('opd', 'edit') && window.canUserAccessView('opd_test', currentUser?.permissions)) {
       const service = quickOrderOrigin.requestedTab;
@@ -24071,6 +24076,21 @@ function canContinueOpdOrders() {
 }
 
 window.opdTestSaveAndContinueOrders = function (service) {
+  if (quickOrderOrigin?.review) {
+    const encounter = quickOrderOrigin;
+    const { visit } = encounter;
+    const selected = window.opdTestSelectedVisit;
+    if (!window.opdTestState.locked || selected?.visitId !== visit.visitId || selected.patientId !== visit.patientId ||
+        !['lab','ultrasound','xray','medication'].includes(service) || !window.can('opd','edit') ||
+        !window.canUserAccessView('opd_test', currentUser?.permissions)) return;
+    closeQueueDocument();
+    quickOrderOrigin = { visit, encounter, user: currentUser, requestedTab: service, readOnly: true };
+    window.opdTestSelectOrderTab(service, false);
+    window.opdTestRefreshSimple();
+    showQueueDocument();
+    window.opdTestStartLisPolling();
+    return;
+  }
   if (!canContinueOpdOrders()) return;
   if (window.opdTestMedicationPickerDraft?.length || currentEMRLabPickerSelection?.length) {
     return window.opdTestSimpleAlert('ຍັງມີລາຍການຄ້າງ', 'ກະລຸນາກວດລາຍການກ່ອນອອກ', 'warning');
@@ -24144,7 +24164,9 @@ window.opdTestCompleteVisit = function () {
           stage.textContent = 'ສຳເລັດແລ້ວ';
           stage.classList.add('finished');
           stage.setAttribute('aria-label',stage.textContent);
-          row.querySelector('.opd-open')?.replaceWith('—');
+          const index = queueDataStore.findIndex(item => item.visitId === persistence.visitId && item.patientId === persistence.patientId);
+          const open = row.querySelector('.opd-open');
+          if (open && index >= 0) open.outerHTML = opdReviewButton(index);
         }
       }
       state.auditMode = persistence.auditMode;
@@ -26499,9 +26521,11 @@ window.opdTestRefreshSimple = function () {
   root.querySelectorAll('[data-emr-action]').forEach(button => { button.disabled = state.locked || state.submitting; });
   const continueButton = document.getElementById('opdContinueOrders');
   const allowOrders = canContinueOpdOrders();
-  if (allowOrders) refreshEncounterBadges();
+  const reviewing = Boolean(quickOrderOrigin?.review);
+  if (reviewing) root.querySelectorAll('#opdEncounterOrders [data-service]').forEach(button => { button.disabled = false; });
+  if (allowOrders || reviewing) refreshEncounterBadges();
   continueButton?.style.setProperty('display', allowOrders ? 'inline-flex' : 'none', 'important');
-  document.getElementById('opdEncounterOrders')?.style.setProperty('display', allowOrders ? 'flex' : 'none', 'important');
+  document.getElementById('opdEncounterOrders')?.style.setProperty('display', allowOrders || reviewing ? 'flex' : 'none', 'important');
   document.querySelector('#view-opd_test .opdt-emr-draft-btn')?.style.setProperty('display', allowOrders ? 'none' : 'inline-flex', 'important');
   const completeButton = document.getElementById('opdTestCompleteBtn');
   if (completeButton) {
@@ -26525,7 +26549,8 @@ window.opdTestRefreshSimple = function () {
   if (draftStatus) draftStatus.textContent = state.locked ? 'ສຳເລັດ / Completed' : 'ຮ່າງ / Draft';
   const printRow = document.getElementById('opdTestPrintRow');
   if (printRow) printRow.style.display = state.locked ? '' : 'none';
-  if (state.locked) window.opdTestSetSaveStatus(
+  if (reviewing) window.opdTestSetSaveStatus('completed', 'ເບິ່ງຜົນການກວດ · ອ່ານຢ່າງດຽວ');
+  else if (state.locked) window.opdTestSetSaveStatus(
     state.auditMode === 'failed' ? 'warning' : 'completed',
     state.auditMode === 'failed'
       ? 'ບັນທຶກ Visit ແລ້ວ · Audit ລໍຖ້າ Sync'
