@@ -1,0 +1,2 @@
+# 2026-12-21 OPD history count
+Match Triage history badge in OPD management. Reuse the existing per-patient visit count and click handler. Only the badge markup and OPD style are included. Local http://localhost:5175/opd. Build badge21a, security, clinical-reads, triage-crud, opd and external-results passed. Edge fixture confirmed counts 2/1/1/1 and opening history with local book changes present. No live patient verification or production deployment.

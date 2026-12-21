@@ -1,3 +1,4 @@
+import { openRecordBook } from './recordBook.js';
 import {renderOpdDraftTable} from './opdDraftTable.js';
 import { createPatientLookupAjax } from './patientLookup.js';
 import { readQueuePdfs } from './opdQueueLis.js';
@@ -7410,8 +7411,8 @@ window.uploadPatientPhoto = async function (pId) {
   }
 };
 
-window.renderOpdPatientBarcode = function (patientId, svgId) {
-  const svg = document.getElementById(svgId || 'popd_patient_barcode');
+window.renderOpdPatientBarcode = function (patientId, svgId, target = document) {
+  const svg = target.getElementById(svgId || 'popd_patient_barcode');
   if (!svg) return;
 
   const value = String(patientId || '').trim();
@@ -11401,7 +11402,7 @@ window.loadQueue = async function () {
           <td>${payer}</td><td class="text-center">${open}</td>
           ${renderQueueProgress(r)}
           <td><span tabindex="0" aria-label="${field(stage)}" class="visit-stage ${complete?'finished':''}">${field(stage)}</span></td>
-          <td><button type="button" class="btn btn-timeline" data-pid="${escapeHisHtml(r.patientId)}" title="${visitHistoryTitle}" aria-label="${visitHistoryTitle}"><i class="fas fa-history"></i></button>${edit}</td>
+          <td><button type="button" class="btn btn-timeline patient-history-button" data-pid="${escapeHisHtml(r.patientId)}" title="${visitHistoryTitle}" aria-label="${visitHistoryTitle}"><i class="fas fa-history"></i><span class="patient-history-count">${visitHistoryCount}</span></button>${edit}</td>
         </tr>`;
       });
     }
@@ -11962,14 +11963,14 @@ window.handleEmrSendToIpd = async function ({ visitId, patientId, patientName, d
   }).then(() => window.loadView('ipd_ward_bed'));
 };
 
-window.printOPDCard = async function (s, i, overrideVisit = null) {
+window.printOPDCard = async function (s, i, overrideVisit = null, preview = null) {
   let v = overrideVisit || ((s === 'triage') ? currentTriageData[i] : queueDataStore[i]);
   if (!v) return;
 
-  Swal.fire({ title: 'ກຳລັງສ້າງໃບ OPD...', didOpen: () => Swal.showLoading() });
+  if (!preview) Swal.fire({ title: 'ກຳລັງສ້າງໃບ OPD...', didOpen: () => Swal.showLoading() });
 
   try {
-    const { data: d, error } = await supabaseClient
+    const { data: d, error } = preview ? {data:preview.patient} : await supabaseClient
       .from(dbTable('Patients'))
       .select('*')
       .eq('Patient_ID', v.patientId)
@@ -11980,17 +11981,18 @@ window.printOPDCard = async function (s, i, overrideVisit = null) {
       return Swal.fire('ຜິດພາດ', 'ບໍ່ພົບຂໍ້ມູນຄົນເຈັບໃນລະບົບ', 'error');
     }
 
-    const latestVitalMap = await window.fetchLatestOpdVitalsByVisitIds?.([v.visitId || v.rowIdx]);
+    const latestVitalMap = preview ? null : await window.fetchLatestOpdVitalsByVisitIds?.([v.visitId || v.rowIdx]);
     const latestVital = latestVitalMap?.[v.visitId || v.rowIdx];
     if (latestVital) v = { ...v, ...window.mergeOpdVitalIntoVisit(v, latestVital) };
 
-    await window.ensureFreshOpdPrintTemplate?.();
+    const target = preview?.doc || document;
+    if (!preview) await window.ensureFreshOpdPrintTemplate?.();
 
-    let h1 = document.getElementById('print-opd-header-1');
-    let h2 = document.getElementById('print-opd-header-2');
-    let f1 = document.getElementById('print-opd-footer-1');
-    let f2 = document.getElementById('print-opd-footer-2');
-    let opdPages = document.querySelectorAll('#opd-print-area .opd-page');
+    let h1 = target.getElementById('print-opd-header-1');
+    let h2 = target.getElementById('print-opd-header-2');
+    let f1 = target.getElementById('print-opd-footer-1');
+    let f2 = target.getElementById('print-opd-footer-2');
+    let opdPages = target.querySelectorAll('#opd-print-area .opd-page');
     let page1 = opdPages && opdPages[0] ? opdPages[0] : null;
     let page2 = opdPages && opdPages[1] ? opdPages[1] : null;
     let sidebarLogo = document.querySelector('.his-brand-logo');
@@ -12073,7 +12075,7 @@ window.printOPDCard = async function (s, i, overrideVisit = null) {
     }
 
     let safeSetText = function (id, text) {
-      let el = document.getElementById(id);
+      let el = target.getElementById(id);
       if (el) el.innerText = text;
     };
 
@@ -12085,7 +12087,7 @@ window.printOPDCard = async function (s, i, overrideVisit = null) {
       name: String(d.Name_Org || v.orgName || '').trim(),
       discount: String(d.Discount || '').trim()
     };
-    if (printOrg.id && (!printOrg.name || !printOrg.discount)) {
+    if (!preview && printOrg.id && (!printOrg.name || !printOrg.discount)) {
       try {
         const { data: orgRow } = await supabaseClient
           .from(dbTable('Organizations'))
@@ -12098,7 +12100,7 @@ window.printOPDCard = async function (s, i, overrideVisit = null) {
         }
       } catch (e) { console.warn('OPD organization lookup failed', e); }
     }
-    const visitDateTime = ((v.date || window.getLocalStr(new Date())) + ' ' + (v.time || window.getLocalTimeStr?.(new Date()) || '')).trim();
+    const visitDateTime = preview ? preview.date : ((v.date || window.getLocalStr(new Date())) + ' ' + (v.time || window.getLocalTimeStr?.(new Date()) || '')).trim();
     const visitDateTimeLabel = visitDateTime ? `ວັນທີ: ${visitDateTime}` : '';
     safeSetText('popd_cn', printPatientId);
     safeSetText('popd_org_id', printOrg.id || '');
@@ -12106,7 +12108,7 @@ window.printOPDCard = async function (s, i, overrideVisit = null) {
     safeSetText('popd_datetime', visitDateTimeLabel);
     safeSetText('popd_vid', v.visitId || '');
     safeSetText('popd_dept', v.department || '');
-    window.renderOpdPatientBarcode(printPatientId);
+    window.renderOpdPatientBarcode(printPatientId, null, target);
     safeSetText('popd_title', d.Title || '');
     safeSetText('popd_name', `${d.First_Name || ''} ${d.Last_Name || ''}`.trim());
     safeSetText('popd_age', printAge);
@@ -12169,8 +12171,8 @@ window.printOPDCard = async function (s, i, overrideVisit = null) {
     (() => {
       const insName = String(printOrg.name || '').trim();
       ['popd', 'popd2'].forEach(prefix => {
-        const row = document.getElementById(`${prefix}_insurance_row`);
-        const nameEl = document.getElementById(`${prefix}_insurance_name`);
+        const row = target.getElementById(`${prefix}_insurance_row`);
+        const nameEl = target.getElementById(`${prefix}_insurance_name`);
         if (!row || !nameEl) return;
         if (insName) { nameEl.textContent = insName; row.style.display = ''; }
         else { nameEl.textContent = ''; row.style.display = 'none'; }
@@ -12210,11 +12212,12 @@ window.printOPDCard = async function (s, i, overrideVisit = null) {
     safeSetText('popd2_follow_notes', isTriagePrint ? '' : (v.opdPrintNotes || v.notes || v.advice || ''));
 
     // Page 2 header assets (logo + red ID + barcode + date) — mirror Page 1.
-    const p2logo = document.getElementById('print-opd-p2-logo');
+    const p2logo = target.getElementById('print-opd-p2-logo');
     if (p2logo) bindOpdLogo(p2logo, page1HeaderSrc);
     safeSetText('popd2_cn', printPatientId);
     safeSetText('popd2_datetime', visitDateTimeLabel);
-    window.renderOpdPatientBarcode(printPatientId, 'popd2_barcode');
+    window.renderOpdPatientBarcode(printPatientId, 'popd2_barcode', target);
+    if (preview) return;
 
     Swal.close();
     // Open the browser's print preview directly. This avoids creating or
@@ -12222,6 +12225,7 @@ window.printOPDCard = async function (s, i, overrideVisit = null) {
     window.executePrint('opd-print-area');
 
   } catch (err) {
+    if (preview) throw err;
     Swal.close();
     console.error("Print Error:", err);
     Swal.fire('ຂໍ້ຜິດພາດ', 'ເກີດບັນຫາໃນການຈັດກຽມເອກະສານ', 'error');
@@ -16244,7 +16248,7 @@ window.patientTimelineSafeResultUrl = function (value) {
 
 window.fetchPatientLisTimelineBundle = async function (patientId) {
   const safePatientId = String(patientId || '').replace(/[^A-Za-z0-9_-]/g, '');
-  if (!safePatientId) return { orders: [], files: [] };
+  if (!safePatientId || safePatientId !== String(patientId)) return { orders: [], files: [], unavailable:true };
   try {
     const orderResponse = await window.opdTestLisRequest('/api/data', {
       table: 'lis_one_test_orders',
@@ -16256,6 +16260,7 @@ window.fetchPatientLisTimelineBundle = async function (patientId) {
     const rawOrders = Array.isArray(orderResponse.data) ? orderResponse.data : [];
     const groupedOrders = new Map();
     rawOrders.forEach(order => {
+      if (String(order?.patient_id) !== safePatientId) return;
       const orderId = String(order.order_id || '');
       if (!orderId) return;
       const existing = groupedOrders.get(orderId) || { ...order, timeline_test_names: [] };
@@ -16296,14 +16301,14 @@ window.fetchPatientLisTimelineBundle = async function (patientId) {
     }
     return {
       orders,
-      files: files.map(file => ({
+      files: files.filter(file => groupedOrders.has(String(file.order_id))).map(file => ({
         ...file,
         publicUrl: window.opdTestLisPublicFileUrl(file.storage_path)
       })).filter(file => file.publicUrl)
     };
   } catch (error) {
     console.warn('Patient timeline LIS load failed:', error);
-    return { orders: [], files: [] };
+    return { orders: [], files: [], unavailable:true };
   }
 };
 
@@ -16326,7 +16331,7 @@ window.fetchPatientObservationTimeline = async function (patientId) {
     return { observations: observations || [], notes: notes || [] };
   } catch (error) {
     console.warn('Patient timeline observation load failed:', error);
-    return { observations: [], notes: [] };
+    return { observations: [], notes: [], unavailable:true };
   }
 };
 
@@ -16349,17 +16354,31 @@ window.fetchPatientIpdNotes = async function (admissions) {
     return { doctorNotes, nursingNotes };
   } catch (error) {
     console.warn('Patient timeline IPD notes load failed:', error);
-    return { doctorNotes: [], nursingNotes: [] };
+    return { doctorNotes: [], nursingNotes: [], unavailable:true };
   }
 };
 
+let timelineRequest;
 window.showPatientTimeline = async function (patientId) {
   if (!patientId) return;
+  const request = timelineRequest = {};
+  const user = currentUser;
+  const epoch = window.clinicalPresentationEpoch;
+  const active = () => request === timelineRequest && currentUser === user && epoch === window.clinicalPresentationEpoch;
+  const modal = document.getElementById('patientTimelineModal');
+  $(modal).off('hide.bs.modal.book').one('hide.bs.modal.book', () => {
+    if (active()) timelineRequest = null;
+    modal.querySelector('dialog')?.close();
+  });
+  $('#timeline_p_name,#timeline_p_id,#timeline_p_info').text('');
+  $('#timeline_p_photo').removeAttr('src').hide();
   $('#patientTimelineModal').modal('show');
   $('#timelineContent').html(window.getHospitalDataLoaderHtml({ message: 'ກຳລັງໂຫຼດປະຫວັດ...' }));
 
   try {
     const { data: patient } = await supabaseClient.from(dbTable('Patients')).select('*').eq('Patient_ID', patientId).single();
+    if (!active()) return;
+    if (!patient || String(patient.Patient_ID) !== String(patientId)) throw new Error('Patient unavailable');
     if (patient) {
       $('#timeline_p_name').text(`${patient.Title || ''} ${patient.First_Name || ''} ${patient.Last_Name || ''}`.replace(/\s+/g, ' ').trim());
       $('#timeline_p_id').text(patient.Patient_ID || patientId);
@@ -16373,6 +16392,7 @@ window.showPatientTimeline = async function (patientId) {
       }
     }
 
+    const gaps = [];
     let visits = [];
     let startRange = 0;
     while (true) {
@@ -16381,9 +16401,11 @@ window.showPatientTimeline = async function (patientId) {
         .eq('Patient_ID', patientId)
         .order('Date', { ascending: false })
         .range(startRange, startRange + 999);
+      if (error) gaps.push('OPD');
       if (error || !chunk?.length) break;
       visits.push(...chunk);
-      if (chunk.length < 1000 || visits.length > 5000) break;
+      if (chunk.length < 1000) break;
+      if (visits.length > 5000) { gaps.push('OPD'); break; }
       startRange += 1000;
     }
 
@@ -16395,9 +16417,9 @@ window.showPatientTimeline = async function (patientId) {
         .order('Created_At', { ascending: false })
         .limit(1000);
       if (!error) admissions = data || [];
-      else console.warn('Patient timeline admissions load error:', error);
+      else gaps.push('IPD');
     } catch (error) {
-      console.warn('Patient timeline admissions load failed:', error);
+      gaps.push('IPD');
     }
 
     const [lisBundle, observationBundle, ipdBundle] = await Promise.all([
@@ -16406,6 +16428,10 @@ window.showPatientTimeline = async function (patientId) {
       window.fetchPatientIpdNotes(admissions)
     ]);
 
+    if (!active()) return;
+    if (lisBundle.unavailable || lisBundle.orders.length >= 500) gaps.push("Lab");
+    if (observationBundle.unavailable || observationBundle.observations.length >= 500 || observationBundle.notes.length >= 5000) gaps.push("Observe");
+    if (ipdBundle.unavailable || admissions.length >= 1000 || ipdBundle.doctorNotes.length >= 5000 || ipdBundle.nursingNotes.length >= 5000) gaps.push("IPD");
     if (window.ipdWardBedState && admissions.length) {
       if (!Array.isArray(window.ipdWardBedState.admissions)) window.ipdWardBedState.admissions = [];
       const existingIds = new Set(window.ipdWardBedState.admissions.map(row => String(row.Admission_ID || '')));
@@ -16477,9 +16503,12 @@ window.showPatientTimeline = async function (patientId) {
         .map((ref, index) => [ref.key, index + 1])
     );
     lisBundle.orders.forEach(order => {
-      const at = eventTime(order.order_datetime, order.completed_at);
-      const sameDay = visitRefs.filter(ref => localDay(ref.visit.Date) === localDay(at));
-      const nearest = sameDay.sort((a, b) => Math.abs(a.at - at) - Math.abs(b.at - at))[0];
+      const matches = visitRefs.filter(({visit}) => {
+        const orders = window.patientTimelineParseArray(visit.Lab_Orders_JSON);
+        const items = orders.length ? orders : window.patientTimelineParseArray(window.patientTimelineParseObject(visit.Clinical_Note_JSON).orders);
+        return items.some(item => [item?.lisOrderId,item?.externalOrderId,item?.orderNo].some(id => id && String(id)===String(order.order_id)));
+      });
+      const nearest = matches.length===1 ? matches[0] : null;
       const bundle = { order, files: filesByOrderId.get(String(order.order_id || '')) || [] };
       if (!nearest) unmatchedLisOrders.push(bundle);
       else {
@@ -16522,7 +16551,7 @@ window.showPatientTimeline = async function (patientId) {
           <div class="timeline-section-title"><i class="fas ${icon} me-1"></i>${title} <span class="badge rounded-pill">${items.length}</span></div>
           ${items.map(item => {
             const urls = [item?.resultPdfUrl, item?.result_pdf_url, item?.pdfUrl, item?.fileUrl, item?.result_url].filter(Boolean);
-            return `<div class="timeline-order-row"><span>${esc(itemName(item))}<small class="d-block text-muted">${esc(item.orderedAt ? new Date(item.orderedAt).toLocaleString('en-GB') : '')}${item.orderedByName ? ` · ${esc(item.orderedByName)}` : ''}</small></span><span>${urls.map((url, index) => fileLink(url, index ? `File ${index + 1}` : 'ເບິ່ງຜົນ', tone)).join('')}</span></div>`;
+            return `<div class="timeline-order-row"><span>${esc([itemName(item), item.report, item.findings, item.impression].filter(Boolean).join(' · '))}<small class="d-block text-muted">${esc(item.orderedAt ? new Date(item.orderedAt).toLocaleString('en-GB') : '')}${item.orderedByName ? ` · ${esc(item.orderedByName)}` : ''}</small></span><span>${urls.map((url, index) => fileLink(url, index ? `File ${index + 1}` : 'ເບິ່ງຜົນ', tone)).join('')}</span></div>`;
           }).join('')}
         </div>`;
       };
@@ -16536,7 +16565,7 @@ window.showPatientTimeline = async function (patientId) {
       </div>` : '';
 
       events.push({
-        kind: 'opd',
+        kind: 'opd', ordinal: visitOrdinalByKey.get(key), visit, clinicalNote, doctor, nurse,
         at: eventTime(visit.Date),
         html: `<div class="timeline-item">
           <div class="timeline-dot"></div><div class="timeline-date"></div>
@@ -16672,7 +16701,61 @@ window.showPatientTimeline = async function (patientId) {
       <div><i class="fas fa-notes-medical"></i><span>ບັນທຶກການຮັກສາ</span><strong>${ipdBundle.doctorNotes.length + ipdBundle.nursingNotes.length + observationBundle.notes.length}</strong></div>
     </div>`;
     $('#timelineContent').html(summaryHtml + timelineHtml);
+    if (!active()) return;
+    const content = document.getElementById('timelineContent');
+    const toolbar = document.createElement('div');
+    toolbar.className = 'book-tools';
+    toolbar.innerHTML = '<button type="button" class="btn btn-primary"><i class="fas fa-book-open me-2"></i>ປື້ມຕິດຕາມ PDF</button><span role="status"></span>';
+    content.prepend(toolbar);
+    const button = toolbar.querySelector('button');
+    const status = toolbar.querySelector('span');
+    const valid = () => active() && toolbar.isConnected && modal.classList.contains('show') &&
+      document.getElementById('timeline_p_id').textContent === String(patientId);
+    const sources = new Map();
+    const records = [...content.querySelectorAll('.timeline-item')].map(row => {
+      const date = row.querySelector('.timeline-date').innerText.replace(/\s+/g,' ');
+      const title = row.querySelector('.timeline-title').innerText.replace(/\s+/g,' ');
+      const body = row.querySelector('.timeline-body');
+      const lines = (body?.innerText || '').split('\n').map(x=>x.trim()).filter(x=>x && !['ເບິ່ງ PDF','ເບິ່ງ AM','ເບິ່ງຜົນ'].includes(x));
+      for(const link of row.querySelectorAll('a.timeline-result-file')){
+        const label = date+' · '+link.innerText.trim();
+        sources.set(link.href,{url:link.href,label});
+      }
+      return {date,title,lines};
+    });
+    for(const file of lisBundle.files){
+      const u = new URL(file.publicUrl,location.href).href;
+      sources.set(u,{url:u,label:'Lab · '+file.order_id+' · '+window.opdTestLisFormatDateTime(file.uploaded_at)});
+    }
+    openRecordBook(content, patient, events, toolbar, valid);
+    button.onclick = async () => {
+      if (!valid() || button.disabled) return;
+      button.disabled = true;
+      status.textContent = 'ກຳລັງສ້າງ PDF…';
+      try {
+        const {makeBook} = await import('./patientBook.js');
+        const {blob,failed} = await makeBook({patient, gaps, records, sources:[...sources.values()], valid,
+          progress:(i,n)=>{status.textContent='ແນບເອກະສານ '+i+' / '+n;}});
+        if(!valid()) return;
+        const url = URL.createObjectURL(blob);
+        const dialog = document.createElement('dialog');
+        dialog.className='patient-book';
+        dialog.innerHTML='<header><strong>ປື້ມຕິດຕາມ</strong><span></span><a class="btn btn-primary" download="patient-record.pdf">ດາວໂຫຼດ PDF</a><button type="button" class="btn btn-outline-secondary">ປິດ</button></header><iframe title="Patient record PDF"></iframe>';
+        dialog.querySelector('span').textContent='ແນບແລ້ວ '+(sources.size-failed.length)+' / '+sources.size+' ໄຟລ໌'+(failed.length?' · ບາງໄຟລ໌ແນບບໍ່ໄດ້':'')+(gaps.length?' · ຂໍ້ມູນອາດບໍ່ຄົບ '+gaps.join(', '):'');
+        dialog.querySelector('a').href=url;
+        dialog.querySelector('iframe').src=url+'#view=FitH';
+        dialog.querySelector('button').onclick=()=>dialog.close();
+        const watcher=setInterval(()=>{if(!valid())dialog.close();},500);
+        dialog.onclose=()=>{clearInterval(watcher);URL.revokeObjectURL(url);dialog.remove();};
+        modal.append(dialog);
+        dialog.showModal();
+        status.textContent='ສ້າງ PDF ແລ້ວ · ເອກະສານສ່ວນບຸກຄົນ';
+      } catch {
+        status.textContent='ສ້າງ PDF ບໍ່ສຳເລັດ ກະລຸນາລອງໃໝ່';
+      } finally {button.disabled=false;}
+    };
   } catch (error) {
+    if (!active()) return;
     console.error('Timeline Error:', error);
     $('#timelineContent').html('<div class="patient-timeline-state patient-timeline-state-error"><i class="fas fa-exclamation-circle"></i><div><strong>ບໍ່ສາມາດໂຫຼດປະຫວັດໄດ້</strong><span>ກະລຸນາປິດໜ້າຕ່າງ ແລະ ລອງໃໝ່ອີກຄັ້ງ</span></div></div>');
   }

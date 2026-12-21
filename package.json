@@ -46,6 +46,7 @@
   "dependencies": {
     "html2canvas": "1.4.1",
     "jsbarcode": "^3.12.3",
-    "jspdf": "4.2.1"
+    "jspdf": "4.2.1",
+    "pdf-lib": "^1.17.1"
   }
 }

@@ -1,0 +1,3 @@
+# 2026-12-21 Compact patient record
+Requested more reading space and monochrome visit navigation. Combined title and identity, put PDF and pagination beside tabs. Sidebar shows cover, visit number and date/time. Separate records remain accessible via selector and page arrows. PDF contents unchanged.
+Local http://localhost:5175/triage → history. Build compact21a and security, clinical-reads, triage-crud, opd and external-results passed. Edge fixture verified cover, OPD, follow-up, all four categories and six-page PDF including three attachments after narrowing pager test selector. Desktop fixture only. No production or database changes.

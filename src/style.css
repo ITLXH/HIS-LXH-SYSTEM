@@ -25701,4 +25701,82 @@ body:has(#view-opd_test[data-opdt-workspace="clinical"]) #patientTimelineModal {
 
 #view-opd_test[role="dialog"].show-order-history[data-opdt-workspace="medication"] #opdTestRxRows { display:block !important; max-height:20dvh; overflow:auto }
 
+.book-tools,.patient-book header {display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:10px;background:#eff6ff;color:#154361}
+.book-tools {margin-bottom:12px}
+.patient-book {width:100vw;height:100dvh;max-width:100vw;max-height:100dvh;margin:0;padding:0;border:0}
+.patient-book[open] {display:flex;flex-direction:column}
+.patient-book header a {margin-left:auto}
+.patient-book iframe {flex:1;width:100%;border:0}
+
+#patientTimelineModal {
+  & .patient-timeline-dialog {width:100%;max-width:none;margin:0;height:100dvh}
+  & .patient-timeline-modal-content {height:100%}
+  & .patient-timeline-header {padding:8px 18px}
+  & .patient-timeline-body {padding:0;background:#edf2f7}
+  & .patient-timeline-layout {display:flex;flex-direction:column;height:100%;gap:0;padding:0}
+  & .patient-record-header {padding:8px 20px;border:0;border-radius:0;min-height:0;flex-shrink:0}
+  & .patient-record-photo {height:44px;width:44px}
+  & :is(.patient-record-label,.patient-record-source,.patient-timeline-footer) {display:none}
+  & .timeline-container::before {content:none}
+  & .timeline-container {flex:1;min-height:0;padding:0;margin:0}
+  & #timelineContent {display:flex;flex-direction:column;height:100%}
+  & .book-tools {margin:0;padding:6px 18px;border-block:1px solid #d6e2ee;font-size:13px}
+  & .record-book {display:grid;grid-template-columns:180px minmax(0,1fr);min-height:0;flex:1}
+  & .record-book nav {overflow:auto;background:white;color:#111;border-right:1px solid #ccc}
+  & .record-book nav h6 {color:#111;margin:0;padding:12px;border-bottom:1px solid #ccc}
+  & .record-book nav button {display:grid;width:100%;padding:8px 12px;border:0;border-bottom:1px solid #ddd;text-align:left;background:white;color:#111;font-size:14px}
+  & .record-book nav small {color:#222;font-size:13px}
+  & .record-book nav button:hover {background:#f4f4f4}
+  & .record-book nav [aria-current=page] {background:#e6e6e6;box-shadow:inset 4px 0 #111}
+  & .patient-timeline-header {min-height:0;padding:4px 12px;gap:18px;flex-wrap:wrap}
+  & .patient-timeline-header .patient-record-header {flex:1;min-width:0;padding:0;gap:8px}
+  & .patient-timeline-header .patient-record-identity {display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+  & .patient-timeline-header :is(h5,p) {margin:0;font-size:14px}
+  & .patient-timeline-header :is(.patient-timeline-subtitle,.patient-timeline-title-icon) {display:none}
+  & .patient-record-photo {width:34px;height:34px}
+  & .record-turn {flex-wrap:wrap;gap:6px;padding:5px 8px;background:#fafafa}
+  & .record-turn select {max-width:150px;height:30px;background:white;border:1px solid #ccc;font-size:13px}
+  & .record-turn .book-tabs {display:flex;flex-wrap:wrap;gap:4px;margin-right:auto;padding:0}
+  & .record-turn .book-tools {background:none;padding:0;border:0;gap:4px}
+  & .record-turn :is(.book-tools,.book-tabs) button {width:auto;height:auto;min-height:30px;padding:3px 10px;font-size:13px}
+  & .record-turn .book-tools button {background:#185786;color:white}
+  & .record-turn .book-tabs button[aria-pressed=true] {background:#222;color:white}
+  @media(max-width:800px) {
+    & .patient-timeline-header > div:first-child {display:none!important}
+    & .patient-timeline-header .patient-record-identity {gap:2px}
+    & .record-book nav {max-height:68px}
+  }
+  & .record-reading {display:flex;flex-direction:column;min-height:0}
+  & .record-turn {display:flex;align-items:center;font-size:13px}
+  & .record-turn button {border:1px solid #c4d2e0;background:white;border-radius:5px;width:38px;height:30px}
+  & .record-turn button:disabled {opacity:.45}
+  & .record-sheet {overflow:auto;background:white;margin:0 6px 6px;border:1px solid #cedae6;box-shadow:0 3px 8px #193a5712;padding:10px;flex:1}
+  & .record-sheet > [hidden] {display:none!important}
+  & .record-cover small {font-weight:700;letter-spacing:1.6px;color:#08726e}
+  & .record-cover h3 {font-size:23px;color:#143954;margin:8px 0 16px}
+  & .record-cover dl {display:grid;grid-template-columns:1fr 1fr;gap:0 24px;border-top:2px solid #197e83}
+  & .record-cover dl div {display:flex;align-items:baseline;padding:10px 0;border-bottom:1px solid #e2e8ee;font-size:14px;gap:12px}
+  & .record-cover dt {color:#546b80;min-width:32%}
+  & .record-cover dd {margin:0;font-weight:600;overflow-wrap:anywhere}
+  & .record-cover h5 {font-size:16px;color:#126c74;margin:24px 0 10px}
+  & .record-sheet .timeline-item {display:block;padding:0;margin:0}
+  & .record-sheet .timeline-dot {display:none}
+  & .record-sheet .timeline-date {position:static;display:flex;gap:10px;width:auto;margin-bottom:12px}
+  & .record-sheet .timeline-card {box-shadow:none}
+  @media(max-width:800px) {
+    & .record-book {grid-template-columns:100%;grid-template-rows:auto minmax(0,1fr)}
+    & .record-book nav {display:flex;padding:4px}
+    & .record-book nav h6,.book-tools span:empty {display:none}
+    & .record-book nav button {flex:0 0 185px;padding:4px 8px}
+    & .record-book nav strong {white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:165px}
+    & .record-cover dl {grid-template-columns:1fr}
+    & .record-sheet {margin:0 4px 4px}
+  }
+}
+
+.book-tabs{display:flex;flex-wrap:wrap;gap:6px;padding:0 16px 10px}
+.book-tabs button{border:1px solid #adc3d6;border-radius:4px;background:white;color:#164565;padding:5px 12px}
+.book-tabs button[aria-pressed=true]{background:#126c74;color:white}
+.record-sheet h6{margin:14px 0 8px;color:#145178}
+
 :is(#view-patients,#view-visit_history,#view-report,#view-triage,#view-opd) table .patient-history-count {font-size:11px}
