@@ -1,0 +1,3 @@
+# 2026-12-21 Visit results
+Removed duplicate patient profile tab. Selected visit only for Lab, US, X-Ray and PMC. Unique order ID match for LIS, unlinked reports remain in other records. Authenticated PDF dialog instead of popup for HIS file endpoints. Full book export unchanged.
+Local http://localhost:5175/triage → history → select visit. Build visit21a and five focused suites passed. Edge fixture switched between two visits for each category, opened three PDF frames, exported six pages with three attachments. Original failing live files not individually verified. No database edits or release.

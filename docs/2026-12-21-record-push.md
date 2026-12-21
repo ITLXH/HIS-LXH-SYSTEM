@@ -1,0 +1,3 @@
+# 2026-12-21 OPD and Triage patient book
+Requested inclusion of the local record book and PDF in the OPD branch push and verification of missing OPD visit counts. Includes the shared book, cover, per-visit tabs, attachment viewer and combined PDF export alongside the existing badge commit.
+Local http://localhost:5175/opd and /triage. Existing Edge tab lacked badge markup until reload. Verified both visible OPD counts matched the same patients in Triage after reload. No additional badge code needed. Current badge21a build and five focused suites passed. Synthetic book export verified previously. Live imaging files remain unverified. No production deployment.
