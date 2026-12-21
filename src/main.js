@@ -6099,11 +6099,16 @@ window.renderPipeline = function (stage, visit) {
 };
 
 
+function listPatientName(title, name) {
+  const prefix = String(title || '').trim();
+  const full = String(name || '').trim();
+  return !prefix || /^[-—]$/.test(prefix) || full.startsWith(prefix + ' ') ? full : (prefix + ' ' + full).trim();
+}
+
 function summaryCells(row, status = '') {
   const text = value => escapeHisHtml(String(value ?? ''));
   return `<td class="text-nowrap" data-order="${text(row._sortDate || row.Registration_Date)}">${text(row.date)} ${text(row.time)}</td>
-    <td>${text(row.title)}</td>
-    <td data-order="${text(row.name)}"><strong>${text(row.name)}</strong> ${status}
+    <td data-order="${text(row.name)}"><strong>${text(listPatientName(row.title, row.name))}</strong> ${status}
       <div class="clinical-meta">${text(row.id)}</div></td>
     <td>${text(row.gender)}</td>
     <td class="text-nowrap" data-order="${-Date.parse(row.birthDate) || 0}">${text(row.age)}</td>
@@ -6285,7 +6290,7 @@ window.renderReportPage = function (res) {
   $('#reportTable tbody').html(h);
   $('#reportTable').DataTable({ ...summaryGrid('repSearchInput'),
     order: [[0, 'desc']],
-    columnDefs: [{ orderable: false, targets: [7, 8] }],
+    columnDefs: [{ orderable: false, targets: [6, 7] }],
     language: {
       search: "ຄົ້ນຫາ:", lengthMenu: "ສະແດງ _MENU_",
       info: "ສະແດງ _START_ ຫາ _END_ ຈາກ _TOTAL_ ລາຍການ",
@@ -6488,7 +6493,7 @@ window.renderVisitHistoryPage = function (rows) {
   $('#visitHistoryTable tbody').html(html);
   $('#visitHistoryTable').DataTable({ ...summaryGrid('visitSearchInput'),
     order: [[0, 'desc']],
-    columnDefs: [{ orderable: false, targets: [9] }],
+    columnDefs: [{ orderable: false, targets: [8] }],
     language: {
       search: 'ຄົ້ນຫາ:',
       lengthMenu: 'ສະແດງ _MENU_',
@@ -7039,8 +7044,8 @@ window.setupPatientTableFilters = function (patientTable) {
     window.clearTimeout(searchTimer);
     patientTable.search(general.val().trim());
     patientTable.column(3).search(window.normalizePatientCode($('#patientOldIdSearch').val()));
-    patientTable.column(5).search($('#patientNameSearch').val().trim());
-    patientTable.column(9).search($('#patientPhoneSearch').val().trim());
+    patientTable.column(4).search($('#patientNameSearch').val().trim());
+    patientTable.column(8).search($('#patientPhoneSearch').val().trim());
     patientTable.draw();
   };
   // A new lookup starts across all registration dates. Dates selected afterwards narrow it.
@@ -7120,8 +7125,8 @@ window.applyPatientRegistryFilters = function (query, request) {
     ]);
   }
   query = applyTokenFilter(query, request?.columns?.[3]?.search?.value, ['Old_Patient_ID']);
-  query = applyTokenFilter(query, request?.columns?.[5]?.search?.value, ['First_Name', 'Last_Name']);
-  query = applyTokenFilter(query, request?.columns?.[9]?.search?.value, ['Phone_Number']);
+  query = applyTokenFilter(query, request?.columns?.[4]?.search?.value, ['Title', 'First_Name', 'Last_Name']);
+  query = applyTokenFilter(query, request?.columns?.[8]?.search?.value, ['Phone_Number']);
 
   const fromDate = String($('#patientDateFrom').val() || '').trim();
   const toDate = String($('#patientDateTo').val() || '').trim();
@@ -7134,8 +7139,8 @@ window.patientRegistryHasFilters = function (request) {
   return Boolean(
     String(request?.search?.value || '').trim() ||
     String(request?.columns?.[3]?.search?.value || '').trim() ||
-    String(request?.columns?.[5]?.search?.value || '').trim() ||
-    String(request?.columns?.[9]?.search?.value || '').trim() ||
+    String(request?.columns?.[4]?.search?.value || '').trim() ||
+    String(request?.columns?.[8]?.search?.value || '').trim() ||
     $('#patientDateFrom').val() || $('#patientDateTo').val()
   );
 };
@@ -7155,7 +7160,7 @@ window.initPatientTable = function () {
     'Name_Org', 'Insurance_Company', 'Drug_Allergy', 'Registration_Date', 'Time'
   ].join(', ');
   const sortColumns = [
-    'Registration_Date', 'Time', 'Patient_ID', 'Old_Patient_ID', 'Title', 'First_Name',
+    'Registration_Date', 'Time', 'Patient_ID', 'Old_Patient_ID', 'First_Name',
     'Gender', 'Date_of_Birth', 'Date_of_Birth', 'Phone_Number', 'Province', 'Insurance_Company',
     'Drug_Allergy', 'Patient_ID'
   ];
@@ -7262,8 +7267,7 @@ window.initPatientTable = function () {
       { data: 'Time', visible: false, render: data => `<span class="text-muted small">${displayText(data)}</span>` },
       { data: 'Patient_ID', render: data => `<span class="text-primary fw-bold">${displayText(data)}</span>` },
       { data: 'Old_Patient_ID', render: data => `<span class="text-muted fw-bold small">${displayText(window.normalizePatientCode(data || ''))}</span>` },
-      { data: 'Title', defaultContent: '', render: value => displayText(value?.trim() || '—') },
-      { data: null, render: (_data, _type, row) => `<span class="fw-bold">${displayText(`${row.First_Name || ''} ${row.Last_Name || ''}`)}</span>` },
+      { data: null, render: (_data, _type, row) => `<span class="fw-bold">${displayText(listPatientName(row.Title, [row.First_Name,row.Last_Name].filter(Boolean).join(' ')))}</span>` },
       { data: 'Gender', render: displayText },
       { data: null, render: (_data, _type, row) => displayText(window.formatAgeFromDob(row.Date_of_Birth, row.Age)) },
       { data: 'Date_of_Birth', render: value => displayText(patientBirthLabel(value)) },
@@ -8764,7 +8768,7 @@ window.loadTriageQueue = async function () {
   let sDate = $('#triageStartDate').val();
   let eDate = $('#triageEndDate').val();
   if ($.fn.DataTable.isDataTable('#triageTable')) $('#triageTable').DataTable().destroy();
-  $('#triageTableBody').html(window.getHospitalTableLoadingRow(13));
+  $('#triageTableBody').html(window.getHospitalTableLoadingRow(12));
   const q = await window._fetchTriageQueue(sDate, eDate);
   currentTriageData = q || [];
   if ($.fn.DataTable.isDataTable('#triageTable')) $('#triageTable').DataTable().destroy();

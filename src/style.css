@@ -1013,7 +1013,7 @@ body {
   overflow: visible !important;
 }
 
-#queueTable .patient-history-count {background:#475569;top:-3px;right:-4px}
+#queueTable .patient-history-count {background:#dc2626;top:-3px;right:-4px}
 
 .patient-history-count {
   position: absolute;
@@ -9761,14 +9761,14 @@ small,
 }
 #view-triage {
   & > .d-flex {
-    background: #f5f7fa;
+    background: var(--bg-color);
     margin: 0 !important;
     padding: 2px 4px !important;
     border: 0 !important;
     flex-wrap: wrap;
     gap: 4px;
     & > div:first-child {margin-right:auto}
-    & h3 {font-size:16px !important}
+    & h3 {font-size:18px !important}
     & p {display:none}
     & .d-flex {gap:4px !important; flex-wrap:wrap}
     & .py-1 {padding-block:2px !important}
@@ -9776,7 +9776,7 @@ small,
     & input[type=search] {width:155px !important}
   }
   & > :is(.d-flex,.card) :is(input,select,label,.btn,.page-link,.dataTables_info) {
-    font-size:11px !important;
+    font-size:13px !important;
     line-height:18px !important;
     margin-block:0 !important;
   }
@@ -9789,42 +9789,42 @@ small,
   & .triage-scroll {overflow:auto; max-height:max(220px,calc(100dvh - 150px))}
   & #triageTable {
     width:100% !important; margin:0 !important; border-collapse:separate; border-spacing:0;
-    & :is(th,td,.badge,.small,.triage-nurse-badge) {font-size:11px !important; line-height:18px !important}
-    & th {position:sticky; top:0; z-index:4; background:#eef1f4; height:31px; padding-block:2px !important}
+    & :is(th,td,.badge,.small,.triage-nurse-badge) {font-size:13px !important; line-height:18px !important}
+    & th {position:sticky; top:0; z-index:4; background:#f5f8fc; height:31px; padding-block:2px !important}
     & td {padding-inline:4px !important; vertical-align:middle; border-bottom:1px solid #dde2e8 !important}
     & :is(.badge,.triage-nurse-badge) {padding:0 4px !important; border-radius:2px !important}
-    & th {color:#334155 !important; font-weight:600; border-right:1px solid #e0e5eb !important}
-    & td {color:#1f2937 !important; border-top:0 !important}
-    & td:nth-child(3) .clinical-meta {color:#53657a; font-weight:400}
+    & th {color:var(--primary-dark) !important; font-weight:600; border-right:1px solid #e0e5eb !important}
+    & td {color:#23413d !important; border-top:0 !important}
+    & td:nth-child(2) .clinical-meta {color:var(--primary); font-weight:400}
     & :is(.badge:not(.bg-danger,.bg-warning),.triage-nurse-badge) {
-      background:transparent !important; border:0 !important; color:#374657 !important; font-weight:500 !important;
+      border:0 !important; font-weight:500 !important;
     }
     & .triage-actions {gap:8px}
     & td:nth-last-child(2) .triage-actions {gap:12px}
-    & :is(th,td):is(:nth-child(2),:nth-child(4),:nth-child(5),:nth-child(6)) {white-space:nowrap}
+    & :is(th,td):is(:nth-child(3),:nth-child(4),:nth-child(5)) {white-space:nowrap}
     & .triage-more-menu {border:1px solid #ccd5df; padding:3px; background:white}
     & .triage-more-menu:popover-open {position-area:left; inset:auto; margin:0 4px}
     & .triage-more-menu .btn {width:auto; white-space:nowrap}
-    & .triage-action-btn i {font-size:14px !important; color:inherit !important}
+    & .triage-action-btn i {font-size:16px !important; color:inherit !important}
     & .triage-action-btn {
       height:28px !important; min-height:28px !important; vertical-align:middle;
-      background:transparent !important; color:#33465a !important; border:1px solid transparent !important;
+      border:1px solid transparent !important;
       box-shadow:none !important; border-radius:2px; gap:3px;
     }
     & .triage-action-btn:is(.btn-primary,.triage-action-btn--clinical) {
-      width:72px; color:#155582 !important;
+      width:72px;
     }
     & .triage-action-btn.btn-outline-danger {margin-left:4px !important; color:#a32121 !important}
     & .triage-action-btn:is(:hover,:focus-visible) {background:#dae9f4 !important; border-color:#65829e !important}
-    & .patient-history-count {background:#46596c !important}
+    & .patient-history-count {background:#dc2626 !important}
   }
   & .triage-search label {display:flex; align-items:center; gap:4px}
   & .triage-footer .page-link {
     background:white !important; color:#30465a !important; border-color:#d5dde5 !important; box-shadow:none !important;
   }
-  & > .d-flex .btn {background:#1b608f !important; color:white !important; border:0; box-shadow:none !important}
-  & .triage-footer .active .page-link {background:#33465a !important; color:white !important}
-  & > .d-flex .text-danger {color:#42576b !important}
+  & > .d-flex .btn { border:0; box-shadow:none !important}
+  & .triage-footer .active .page-link {background:var(--primary-dark) !important; color:white !important}
+  & > .d-flex .text-danger {color:var(--accent-red) !important}
 }
 #triageTable tbody > tr > td {
   padding-top: 1px !important;
@@ -24758,21 +24758,21 @@ body.opd-test-workspace-active #view-opd_test {
 #partial-views:has(> .clinical-list:not([style*="display:none"],[style*="display: none"])) {padding:0}
 #partial-views .clinical-list {
   --list-offset:150px;
-  color:#1f2937;
+  color:#23413d;
   & > .d-flex:first-child {
     margin:0 !important; padding:3px 5px !important; gap:4px !important;
-    background:#f5f7fa; border:0 !important;
-    & :is(h3,h4) {font-size:16px !important}
+    background:var(--bg-color); border:0 !important;
+    & :is(h3,h4) {font-size:18px !important}
     & p {display:none}
     & > div:last-child {display:flex; align-items:center; flex-wrap:wrap; gap:5px !important; background:transparent !important; border:0 !important; padding:0 !important}
     & .input-group {flex-wrap:nowrap}
     & input[type=date] {width:126px !important}
-    & .btn:not(.btn-primary):not(.active) {background:white !important; color:#33465a !important; border-color:#cdd7e1 !important}
+    & .btn:not(.btn-primary):not(.active) {background:white !important; color:var(--primary-dark) !important; border-color:#cdd7e1 !important}
   }
   & :is(.card,.card-body,.shadow-sm,.btn,.page-link,input,select) {box-shadow:none !important; border-radius:2px !important}
   & :is(.card,.card-body) {margin:0 !important; padding:0 !important; border:0 !important}
   & :is(input,select,.btn,.input-group-text,.page-link,label,.dataTables_info) {
-    font-size:11px !important; line-height:18px !important; margin-block:0 !important;
+    font-size:13px !important; line-height:18px !important; margin-block:0 !important;
   }
   & :is(input,select,.btn,.input-group-text,.page-link) {
     height:30px !important; min-height:30px !important; padding:4px 7px !important;
@@ -24780,29 +24780,29 @@ body.opd-test-workspace-active #view-opd_test {
   & .clinical-scroll {overflow:auto; max-height:max(240px,calc(100dvh - var(--list-offset))); overscroll-behavior:contain}
   & table.dataTable {
     width:100% !important; margin:0 !important; border-collapse:separate; border-spacing:0;
-    & :is(th,td,.small,.badge) {font-size:11px !important; line-height:18px !important}
-    & th {position:sticky; top:0; z-index:4; background:#eef1f4; color:#334155; height:32px; padding-block:2px !important; border-right:1px solid #dfe5ec; white-space:nowrap}
+    & :is(th,td,.small,.badge) {font-size:13px !important; line-height:18px !important}
+    & th {position:sticky; top:0; z-index:4; background:#f5f8fc; color:var(--primary-dark); height:32px; padding-block:2px !important; border-right:1px solid #dfe5ec; white-space:nowrap}
     & td {padding:2px 6px !important; vertical-align:middle; border-top:0 !important; border-bottom:1px solid #dde2e8 !important}
-    & .clinical-meta {color:#53657a; white-space:nowrap}
-    & .badge:not(.bg-danger,.bg-warning) {background:transparent !important; color:#475569 !important; border:0 !important; padding:0 3px !important; font-weight:500}
-    & .btn {background:transparent !important; color:#33465a !important; border:1px solid transparent !important; white-space:nowrap; padding-inline:5px !important}
-    & .btn i {color:inherit !important; font-size:14px}
+    & .clinical-meta {color:var(--primary); white-space:nowrap}
+    & .badge:not(.bg-danger,.bg-warning) { border:0 !important; padding:0 3px !important; font-weight:500}
+    & .btn {border:1px solid transparent !important; white-space:nowrap; padding-inline:5px !important}
+    & .btn i {color:inherit !important; font-size:16px}
     & .btn.btn-danger {color:#a32121 !important; margin-left:5px}
     & .btn.btn-warning {color:#145987 !important}
     & .btn:is(:hover,:focus-visible) {background:#e5eff8 !important; border-color:#94abc1 !important}
-    & .patient-history-count {background:#475569 !important; top:-3px; right:-4px}
+    & .patient-history-count {background:#dc2626 !important; top:-3px; right:-4px}
     & .clinical-actions {gap:8px; align-items:center}
   }
   & .clinical-footer {display:flex; align-items:center; flex-wrap:wrap; gap:8px; padding:4px 6px}
   & .clinical-footer .dataTables_info {margin-right:auto !important; padding:0}
-  & .page-link {background:white !important; color:#33465a !important; border-color:#d5dde5 !important}
-  & .active .page-link {background:#33465a !important; color:white !important}
+  & .page-link {background:white !important; color:var(--primary-dark) !important; border-color:#d5dde5 !important}
+  & .active .page-link {background:var(--primary-dark) !important; color:white !important}
   &:is(#view-report,#view-patients) {--list-offset:190px}
   & .queue-totals {display:flex; flex-wrap:wrap; border-block:1px solid #d9e2eb}
   & .queue-totals > div {padding:5px 10px !important; border:0 !important; border-right:1px solid #dde2e8 !important; gap:6px !important}
   & .queue-totals i {display:none}
   & .queue-totals > div > div {display:flex; align-items:center; gap:10px}
-  & .queue-totals [id] {font-size:15px !important; color:#193d5f !important}
+  & .queue-totals [id] {font-size:17px !important; color:#193d5f !important}
   & .queue-steps {display:grid; grid-template-columns:repeat(5,minmax(max-content,1fr)); gap:4px; text-align:center; align-items:center; white-space:nowrap; color:#64748b}
   & .queue-steps > span {padding:2px 5px; border-bottom:2px solid transparent}
   & .queue-steps .done {color:#365a76}
@@ -24819,8 +24819,8 @@ body.opd-test-workspace-active #view-opd_test {
     padding: 0;
   }
   #view-opd {
-    background: #f5f7fa;
-    color: #1f2937;
+    background: var(--bg-color);
+    color: #23413d;
     padding: 0;
   }
   #view-opd > .d-flex {
@@ -24832,14 +24832,14 @@ body.opd-test-workspace-active #view-opd_test {
     flex-wrap: wrap;
     gap: 4px !important;
   }
-  #view-opd h3 { font-size: 16px !important; }
+  #view-opd h3 { font-size: 18px !important; }
   #view-opd :is(.card, .shadow-sm, .btn, .page-link) {
     box-shadow: none !important;
     border-radius: 2px !important;
   }
   #view-opd > .card { border: 1px solid #d4dae1 !important; }
   #view-opd :is(input, select, .page-link, .btn, .dataTables_info, label, .dt-info) {
-    font-size: 12px !important;
+    font-size: 14px !important;
     line-height: 18px !important;
   }
   #view-opd :is(input, select, .page-link, .btn), #view-opd .dt-paging-button button {
@@ -24850,35 +24850,35 @@ body.opd-test-workspace-active #view-opd_test {
   #view-opd input[type=date] { min-height: 24px !important; padding: 0 !important; }
   #view-opd #queueTable_wrapper :is(.row, .dt-layout-row) { margin: 0 !important; padding: 3px !important; }
   #view-opd #queueTable_wrapper .active .page-link {
-    background: #374151 !important;
-    border-color: #374151 !important;
+    background: var(--primary-dark) !important;
+    border-color: var(--primary-dark) !important;
     color: white !important;
   }
   #view-opd #queueTable :is(th, td) {
     border: 1px solid #dde2e8 !important;
     line-height: 18px !important;
-    font-size: 12px !important;
+    font-size: 14px !important;
     white-space: normal !important;
   }
   #view-opd #queueTable thead th {
-    background-color: #eef1f4 !important;
-    color: #374151 !important;
+    background-color: #f5f8fc !important;
+    color: var(--primary-dark) !important;
     font-weight: 600;
     padding-block: 5px !important;
   }
   #view-opd #queueTable tbody td { padding: 3px 4px !important; }
   #view-opd #queueTable tbody tr:not(.table-danger) td {
     background: white;
-    color: #1f2937 !important;
+    color: #23413d !important;
   }
   #view-opd #queueTable tbody tr:not(.table-danger):is(:hover, :focus-within) td {
     background: #edf4fa !important;
   }
   #view-opd #queueTable td :is(.badge, .text-primary, .fw-bold, .small) {
-    font-size: 12px !important;
+    font-size: 14px !important;
     line-height: 18px !important;
   }
-  #view-opd #queueTable td:nth-child(4) .text-primary { color: #1f2937 !important; }
+  #view-opd #queueTable td:nth-child(4) .text-primary { color: #23413d !important; }
   #view-opd #queueTable tbody td .badge {
     padding: 0 2px !important;
     margin: 0 !important;
@@ -24887,7 +24887,7 @@ body.opd-test-workspace-active #view-opd_test {
   #view-opd #queueTable tr:not(.table-danger) td .badge:not([class*="danger"], [class*="warning"]) {
     background: transparent !important;
     border: 0 !important;
-    color: #374151 !important;
+    color: var(--primary-dark) !important;
   }
   #view-opd #queueTable tbody :is(.opd-queue-actions .btn, .opd-queue-order-chip) {
     border-radius: 2px !important;
@@ -24909,7 +24909,7 @@ body.opd-test-workspace-active #view-opd_test {
     box-shadow: none;
   }
 }
-#view-opd {--opd-grid-font:11px}
+#view-opd {--opd-grid-font:13px}
 #view-opd :is(.opd-grid-tools, .opd-grid-tools :is(label,input,select,a,.dataTables_info)) {font-size:var(--opd-grid-font) !important}
 #view-opd .opd-grid-tools {
   display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; padding:3px 6px;
@@ -24919,7 +24919,7 @@ body.opd-test-workspace-active #view-opd_test {
 #view-opd #queueTable {
   margin:0 !important;
   table-layout:auto; width:100% !important; border-collapse:separate; border-spacing:0;
-  & thead th {position:sticky; top:0; z-index:3; background:#eef1f4; font-weight:600}
+  & thead th {position:sticky; top:0; z-index:3; background:#f5f8fc; font-weight:600}
   & :is(thead th,tbody td) {
     white-space:nowrap !important; font-size:var(--opd-grid-font) !important; line-height:18px !important;
     padding:1px 3px !important; vertical-align:middle; border:0 !important;
@@ -24990,7 +24990,7 @@ body.opd-test-workspace-active #view-opd_test {
   & .dataTables_length label {display:inline-flex; align-items:center; gap:5px; white-space:nowrap}
   & .dataTables_length select {width:55px !important}
   & .opd-grid-tools {align-items:center}
-  & :is(input,select,button,label) {font-size:11px !important; margin-block:0 !important}
+  & :is(input,select,button,label) {font-size:13px !important; margin-block:0 !important}
   & > .d-flex {flex-wrap:wrap}
 }
 #view-opd #queueTable {
@@ -25017,7 +25017,7 @@ body.opd-test-workspace-active #view-opd_test {
   & .opd-modes {display:flex; gap:0; align-items:center}
   & .opd-modes button {background:white; color:#384657; border:1px solid #d4dbe3; padding:4px 9px; line-height:20px; margin-left:-1px}
   & .opd-modes button[aria-pressed="true"] {color:#134f79; font-weight:600; background:#e4eef7; border-bottom:2px solid #206a9c; padding-bottom:3px}
-  & .opd-options {position:fixed; inset:auto; margin:0; padding:5px; border:1px solid #c8d1dc; border-radius:4px; background:white; color:#243446; min-width:140px; font-size:12px}
+  & .opd-options {position:fixed; inset:auto; margin:0; padding:5px; border:1px solid #c8d1dc; border-radius:4px; background:white; color:#243446; min-width:140px; font-size:14px}
   & .opd-options label {display:flex; align-items:center; gap:8px; padding:5px 9px; margin:0; cursor:pointer}
   & .opd-options label:hover {background:#f1f5f9}
   & #queueTable {
@@ -25035,9 +25035,9 @@ body.opd-test-workspace-active #view-opd_test {
     & tbody td.opd-service {padding:0 !important}
     & tbody td.opd-service button {width:100%; border-radius:0}
     & tbody td.opd-service svg {display:none}
-    & tbody td.opd-service .is-none b {display:inline; font-size:16px !important; font-weight:400}
+    & tbody td.opd-service .is-none b {display:inline; font-size:18px !important; font-weight:400}
     & tbody td.opd-service button:not(:disabled):hover {background:#dcecf9 !important}
-    & tbody td .opd-more {font-size:17px !important; background:none; border:none}
+    & tbody td .opd-more {font-size:19px !important; background:none; border:none}
     & tbody td .opd-options .btn {display:flex; gap:7px; border:none; width:100%; justify-content:flex-start}
   }
 }
@@ -25078,14 +25078,14 @@ body.opd-test-workspace-active #view-opd_test {
       & .queue-payer .badge {display:inline !important}
       & .queue-encounter .opd-open span {display:none !important}
       & .queue-encounter .opd-open:has(span:only-child) {display:none}
-      & .queue-encounter .opd-open i {font-size:15px; padding:3px 6px}
+      & .queue-encounter .opd-open i {font-size:17px; padding:3px 6px}
       & td.opd-service .order-icons {
         display:flex; justify-content:center; align-items:center; gap:4px;
         position:static; border:0; padding:0; min-width:0; background:none;
       }
       & tbody td.opd-service .order-icons button {
         width:auto; min-width:30px; height:30px !important; padding:2px 5px !important;
-        justify-content:center; background-color:transparent; font-size:14px !important;
+        justify-content:center; background-color:transparent; font-size:16px !important;
       }
       & tbody td.opd-service .order-icons svg {display:block}
       & .order-icons .is-none b {display:none !important}
@@ -25149,7 +25149,7 @@ body.opd-test-workspace-active #view-opd_test {
   &[data-mode="simple"] .queue-lab-slot:has(.lis-count:not([hidden])) .opd-queue-order-chip b {right:auto; left:-3px; top:auto; bottom:-3px}
 }
 #view-opd #queueTable[data-mode="simple"] tbody {
-  & .queue-encounter .opd-open i {color:#0868bc !important; font-size:18px !important}
+  & .queue-encounter .opd-open i {color:#0868bc !important; font-size:20px !important}
   & td.opd-service .order-icons button {
     min-width:34px; height:34px !important; border-radius:4px;
     & svg {width:21px; height:21px}
@@ -25659,7 +25659,7 @@ body:has(#view-opd_test[data-opdt-workspace="clinical"]) #patientTimelineModal {
 
 #view-opd #queueTable[data-mode="status"] {
   width:100% !important; table-layout:auto; min-width:1210px;
-  & tr > :is(th,td) {display:table-cell !important; width:auto !important; padding:6px !important; font-size:13px !important; vertical-align:middle}
+  & tr > :is(th,td) {display:table-cell !important; width:auto !important; padding:6px !important; font-size:15px !important; vertical-align:middle}
   & th {background:#f1f4f7; white-space:nowrap}
   & td:nth-child(3) {min-width:170px}
   & td:nth-child(3) span {color:#516176}
@@ -25672,7 +25672,7 @@ body:has(#view-opd_test[data-opdt-workspace="clinical"]) #patientTimelineModal {
     &:is(:hover,:focus-visible)::after {
       content:attr(aria-label); position:absolute; z-index:12; top:calc(100% + 4px); left:50%; transform:translateX(-50%);
       background:#172e46; color:white; padding:6px 10px; border-radius:5px; white-space:nowrap;
-      font:500 12px/1.6 "Noto Sans Lao",sans-serif; pointer-events:none; box-shadow:0 2px 8px #0002;
+      font:500 14px/1.6 "Noto Sans Lao",sans-serif; pointer-events:none; box-shadow:0 2px 8px #0002;
     }
   }
   & [data-service] {width:50px; height:20px; border:1px solid #d5dfe7}
@@ -25778,3 +25778,5 @@ body:has(#view-opd_test[data-opdt-workspace="clinical"]) #patientTimelineModal {
 .book-tabs button{border:1px solid #adc3d6;border-radius:4px;background:white;color:#164565;padding:5px 12px}
 .book-tabs button[aria-pressed=true]{background:#126c74;color:white}
 .record-sheet h6{margin:14px 0 8px;color:#145178}
+
+:is(#view-patients,#view-visit_history,#view-report,#view-triage,#view-opd) table .patient-history-count {font-size:11px}
