@@ -1,0 +1,3 @@
+# 2026-12-21 Clinical lists
+Local preview only. Restore HIS theme colors from before compact list overrides and add two pixels to list typography for report, visit_history, patients, triage and opd. Kept layout rules and OPD clinical indicators. No specific reference version supplied.
+Build palette21a and security, clinical-reads, triage-crud, opd and external-results passed. Edge synthetic desktop screenshots and computed styles checked on all five routes. Titles 18px, inputs 13px, cells 13px (OPD 15px). Local http://localhost:5175/opd and navigation. Mobile and live records not tested. No commit or deploy.
