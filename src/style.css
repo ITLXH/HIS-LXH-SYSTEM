@@ -1013,6 +1013,8 @@ body {
   overflow: visible !important;
 }
 
+#queueTable .patient-history-count {background:#475569;top:-3px;right:-4px}
+
 .patient-history-count {
   position: absolute;
   top: -7px;

@@ -11397,7 +11397,7 @@ window.loadQueue = async function () {
           <td>${payer}</td><td class="text-center">${open}</td>
           ${renderQueueProgress(r)}
           <td><span tabindex="0" aria-label="${field(stage)}" class="visit-stage ${complete?'finished':''}">${field(stage)}</span></td>
-          <td><button type="button" class="btn btn-timeline" data-pid="${escapeHisHtml(r.patientId)}" title="${visitHistoryTitle}" aria-label="${visitHistoryTitle}"><i class="fas fa-history"></i></button>${edit}</td>
+          <td><button type="button" class="btn btn-timeline patient-history-button" data-pid="${escapeHisHtml(r.patientId)}" title="${visitHistoryTitle}" aria-label="${visitHistoryTitle}"><i class="fas fa-history"></i><span class="patient-history-count">${visitHistoryCount}</span></button>${edit}</td>
         </tr>`;
       });
     }
