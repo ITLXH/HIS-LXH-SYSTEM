@@ -270,7 +270,7 @@ const renderPrescriptionSheet = data => {
         <div class="patient-urgent-row" aria-label="Telephone / Urgent tel">ເບີໂທລະສັບ: ${escapePrintHtml(patient.phone)}</div>
       </div>
       <h2>ໃບສັ່ງຢາ (Prescription)${data.draft?'<small class="rx-draft">ຮ່າງ · ຍັງບໍ່ບັນທຶກ</small>':''}</h2>
-      <aside><div>ເລກທີ: ${data.draft?'':escapePrintHtml(data.orderNo)}</div><div>ວັນທີ: ${date} <time aria-label="ເວລາ / Time:">${time}</time></div></aside>
+      <aside><div>ເລກທີ: </div><div>ວັນທີ: ${date} <time aria-label="ເວລາ / Time:">${time}</time></div></aside>
     </div>
     <div class="diagnosis">ມະຕິພະຍາດ/Diagnosis: ${escapePrintHtml(data.encounter?.diagnosis)}</div>
     <table class="rx-table">

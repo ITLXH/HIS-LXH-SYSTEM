@@ -1,3 +1,4 @@
+import {createRequestFormPdf} from './requestFormPdf.js';
 import rxLetterhead from './rx-letterhead.png?inline';
 import rxFooter from './rx-footer.png?inline';
 import { openRecordBook } from './recordBook.js';
@@ -10991,6 +10992,14 @@ function showQueueDocument() {
     results.id = 'queueResultDocument';
     origin.panel.prepend(results);
     origin.results = results;
+    if (['lab','ultrasound','xray'].includes(origin.requestedTab)) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'btn emr-his-btn-primary order-form-open';
+      button.textContent = window.can('opd','print') ? 'ເບິ່ງ / ພິມໃບສັ່ງກວດ' : 'ເບິ່ງໃບສັ່ງກວດ';
+      button.onclick = () => showInvestigationForms(origin);
+      heading.append(button);
+    }
     if (origin.readOnly && origin.requestedTab === 'medication') showPrescriptionView(origin);
     renderQueueReports(window.opdTestState.orders);
   }
@@ -11009,8 +11018,12 @@ function showQueueDocument() {
     void window.opdTestOpenLabPicker(origin.requestedTab);
   }
   root.querySelector('.opdt-emr-close').focus({preventScroll:true});
+  if (origin.readOnly && ['lab','ultrasound','xray'].includes(origin.requestedTab)
+      && window.opdTestInvestigationBatches(origin.requestedTab).length) {
+    showInvestigationForms(origin);
+  }
   origin.keys = event => {
-    if (!quickOrderOrigin || window.Swal?.isVisible() || document.querySelector('.modal.show,.select2-container--open')) return;
+    if (origin.formDialog?.open || !quickOrderOrigin || window.Swal?.isVisible() || document.querySelector('.modal.show,.select2-container--open')) return;
     if (event.key === 'Escape') {
       event.preventDefault();
       window.opdTestRequestExit();
@@ -11024,6 +11037,91 @@ function showQueueDocument() {
     }
   };
   document.addEventListener('keydown', origin.keys);
+}
+
+function showInvestigationForms(origin) {
+  const type = origin.requestedTab;
+  const current = () => quickOrderOrigin === origin &&
+    window.opdTestSelectedVisit?.visitId === origin.visit.visitId &&
+    window.canUserAccessView('opd_test',currentUser?.permissions);
+  if (!current() || origin.formDialog?.open) return;
+  const batches = window.opdTestInvestigationBatches(type).reverse();
+  const forms = batches.map((batch,i) => ({
+    batch, label:'ໃບສັ່ງ '+(batches.length-i)+' · '+new Date(batch.orderedAt).toLocaleString('en-GB')
+  }));
+  if (!origin.readOnly && origin.marker && currentEMRLabPickerSelection.length) {
+    const priorityValue = window.opdTestEditingInvestigationBatch?.priorityValue ||
+      document.getElementById('opdTestInlineLabPriority')?.value || 'Routine';
+    const entries = window.normalizeEMRLabSelection(currentEMRLabPickerSelection).map(name=>({item:{name,priorityValue}}));
+    if (entries.length) forms.unshift({label:'ຮ່າງ · ຍັງບໍ່ບັນທຶກ',batch:{draft:true,orderedAt:new Date(),entries}});
+  }
+  if (!forms.length) return window.opdTestSimpleAlert('ໃບສັ່ງກວດ','ຍັງບໍ່ມີໃບສັ່ງກວດໃນຄັ້ງນີ້','info');
+  const dialog = document.createElement('dialog');
+  dialog.className = 'order-form-dialog';
+  dialog.innerHTML = '<header><strong></strong><select aria-label="ເລືອກໃບສັ່ງກວດ"></select><button type="button" disabled>ພິມໃບສັ່ງກວດ / PDF</button><span role="status"></span><button type="button">ປິດ</button></header>';
+  dialog.querySelector('strong').textContent = {lab:'Lab',ultrasound:'US',xray:'X-Ray'}[type];
+  const select = dialog.querySelector('select');
+  const [print,close] = dialog.querySelectorAll('button');
+  const status = dialog.querySelector('span');
+  forms.forEach(({label},i)=>select.add(new Option(label,i)));
+  const results = document.createElement('button');
+  results.type = 'button';
+  results.textContent = 'ເບິ່ງຜົນກວດ';
+  results.onclick = () => {
+    dialog.close();
+    const files = type === 'lab' && queuePdfs.get(origin.visit)?.linked;
+    if (current() && files?.length) openQueuePdf(origin.visit,files,[]);
+  };
+  close.before(results);
+  close.onclick = () => {
+    dialog.close();
+    if (origin.readOnly && current()) window.opdTestRequestExit();
+  };
+  print.hidden = !window.can('opd','print');
+  origin.formDialog = dialog;
+  dialog.onclose = () => { dialog.remove(); origin.formDialog = null; };
+  document.body.append(dialog);
+  dialog.showModal();
+  select.onchange = () => {
+    print.disabled = true;
+    status.textContent = '';
+    dialog.querySelector('iframe')?.remove();
+    if (!current()) return dialog.close();
+    const {batch} = forms[select.selectedIndex];
+    const html = investigationDocument(type,batch,true);
+    if (!html) return dialog.close();
+    const frame = document.createElement('iframe');
+    frame.title = 'ໃບສັ່ງກວດ';
+    frame.setAttribute('sandbox','allow-same-origin');
+    frame.onload = async () => {
+      try {
+        const doc = frame.contentDocument;
+        await Promise.all([...doc.images].map(img=>img.decode()));
+        await doc.fonts.ready;
+        if (!frame.isConnected || !current()) return;
+        doc.querySelectorAll('.it-field').forEach(field=>{
+          let size = parseFloat(doc.defaultView.getComputedStyle(field).fontSize);
+          while ((field.scrollWidth>field.clientWidth || field.scrollHeight>field.clientHeight) && size>8) field.style.fontSize=(size-=0.5)+'px';
+        });
+        print.disabled = false;
+      } catch { if (frame.isConnected) status.textContent='ໂຫຼດແບບຟອມບໍ່ສຳເລັດ'; }
+    };
+    frame.srcdoc = html;
+    dialog.append(frame);
+    print.onclick = async () => {
+      if (!current() || !window.can('opd','print')) return;
+      const popup = window.open('','_blank');
+      if (!popup) { status.textContent='ກະລຸນາອະນຸຍາດ Pop-up'; return; }
+      try {
+        const pdf = await createRequestFormPdf(frame.contentDocument);
+        if (!frame.isConnected || !current() || !window.can('opd','print')) return popup.close();
+        const url = URL.createObjectURL(pdf);
+        popup.location.replace(url);
+        const cleanup = setInterval(()=>{ if (popup.closed) { clearInterval(cleanup); URL.revokeObjectURL(url); } },5000);
+      } catch { popup.close(); status.textContent='ສ້າງ PDF ບໍ່ສຳເລັດ'; }
+    };
+  };
+  select.onchange();
 }
 
 function showPrescriptionView(origin) {
@@ -11120,6 +11218,7 @@ async function showQueueFile(origin, url, container) {
 
 function closeQueueDocument() {
   window.opdTestStopLisPolling?.();
+  quickOrderOrigin.formDialog?.close();
   quickOrderOrigin.rxView?.remove();
   quickOrderOrigin.results?.remove();
   quickOrderOrigin.files?.forEach(url => URL.revokeObjectURL(url));
@@ -11271,7 +11370,7 @@ async function openQueuePdf(visit,files,patientFiles,orderButton) {
   dialog.querySelector('button').onclick = () => dialog.close();
   if (orderButton) {
     const orders = document.createElement('button');
-    orders.textContent = 'Lab Order';
+    orders.textContent = 'ເບິ່ງໃບສັ່ງ Lab';
     orders.onclick = () => {
       dialog.close();
       window.openOpdQueueOrderWorkspace(queueDataStore.indexOf(visit),'lab',orderButton,true);
@@ -11310,12 +11409,15 @@ window.openOpdQueueOrderWorkspace = function (index, requestedTab, button, skipP
   if (quickOrderOrigin || !window.canUserAccessView('opd_test', currentUser?.permissions)) return;
   const visit = queueDataStore[index];
   const reports = queuePdfs.get(visit);
-  if (!skipPdf && requestedTab === 'lab' && reports?.linked.length && !window.can('opd','edit')) return openQueuePdf(visit,reports.linked,[],button);
   const editable = window.can('opd', 'edit');
   if (requestedTab === 'clinical' && !editable) return;
   const active = ['Waiting OPD','Calling OPD','Waiting Lab','Calling Lab'].includes(window.normalizeVisitStatus(visit.status));
   const review = requestedTab === 'clinical' && button?.classList.contains('opd-review');
   const readOnly = review || !editable || (!active && requestedTab !== 'clinical');
+  if (!skipPdf && requestedTab === 'lab' && reports?.linked.length) {
+    const hasOrder = readOnly && window.opdTestParseStoredList(visit.labOrdersStr).some(item => window.opdTestInvestigationTypeForItem(item) === 'lab');
+    if (!hasOrder) return openQueuePdf(visit,reports.linked,[],button);
+  }
   window.opdTestPendingOrderTab = requestedTab;
   const showResult = requestedTab !== 'medication' && Number(button?.dataset.ready) > 0;
   quickOrderOrigin = { button, scroll: window.scrollY, requestedTab, readOnly, review, visit, dirty: false, showResult };
@@ -25615,36 +25717,41 @@ window.opdTestPrintOrderBatch = function (requestedType, index, draftPreview = f
   }
   popup.document.open();
   if (type !== 'medication') {
-    const visit = window.opdTestSelectedVisit || {};
-    const diagnosis = window.opdTestDiagnosisValues?.().join(', ') || visit.diagnosis || '';
-    const doctor = document.getElementById('opdTestDoctor')?.value?.trim() || visit.doctor || currentUser?.name || '';
-    const orderNo = batch.key || batch.entries[0]?.item?.orderBatchId || batch.entries[0]?.item?.prescriptionBatchId || '';
-    const orderedAt = batch.orderedAt;
-    const items = batch.entries.map(({ item }) => {
-
-        return {
-          name: item.name || '',
-          formName: labsMasterList.find(lab => lab.name === item.name)?.formReference?.name || item.name || '',
-          instructions: item.instructions || item.note || '',
-          priority: item.priority || item.priorityValue || ''
-        };
-    });
-
-    const template = window.getInvestigationTemplateForType(type);
-    if (!template) { popup.close(); window.opdTestSimpleAlert('ບໍ່ພົບແບບໃບສັ່ງ', 'ກະລຸນາຕັ້ງຄ່າແບບໃບສັ່ງກວດ', 'warning'); return; }
-    popup.document.write(buildInvestigationPreviewDocument({ type, template, items, orderNo, orderedAt,
-      patient: { id: visit.patientId || document.getElementById('opdTestPatientId')?.textContent?.trim() || '',
-        title: visit.title || visit.patientTitle || visit.Title || '',
-        name: visit.patientName || document.getElementById('opdTestPatientName')?.textContent?.trim() || '',
-        phone: visit.phone || visit.phoneNumber || '' },
-      encounter: { diagnosis, doctor, history: visit.chiefComplaint || visit.symptoms || '' }
-    }));
+    const html = investigationDocument(type, batch);
+    if (!html) { popup.close(); return; }
+    popup.document.write(html);
     popup.document.close();
     return;
   }
   popup.document.write(prescriptionDocument(batch, preview, !preview));
   popup.document.close();
 };
+
+function investigationDocument(type, batch, embedded = false) {
+  const visit = window.opdTestSelectedVisit || {};
+  const diagnosis = window.opdTestDiagnosisValues?.().join(', ') || visit.diagnosis || '';
+  const doctor = document.getElementById('opdTestDoctor')?.value?.trim() || visit.doctor || '';
+  const orderedAt = batch.orderedAt;
+  const items = batch.entries.map(({ item }) => {
+
+      return {
+        name: item.name || '',
+        formName: labsMasterList.find(lab => lab.name === item.name)?.formReference?.name || item.name || '',
+        instructions: item.instructions || item.note || '',
+        priority: item.priorityValue || item.priority || ''
+      };
+  });
+
+  const template = window.getInvestigationTemplateForType(type);
+  if (!template) { window.opdTestSimpleAlert('ບໍ່ພົບແບບໃບສັ່ງ', 'ກະລຸນາຕັ້ງຄ່າແບບໃບສັ່ງກວດ', 'warning'); return; }
+  return buildInvestigationPreviewDocument({ embedded, type, template, items, draft:batch.draft, orderedAt,
+    patient: { id: visit.patientId || document.getElementById('opdTestPatientId')?.textContent?.trim() || '',
+      title: visit.title || visit.patientTitle || visit.Title || '',
+      name: visit.patientName || document.getElementById('opdTestPatientName')?.textContent?.trim() || '',
+      phone: visit.phone || visit.phoneNumber || '' },
+    encounter: { diagnosis, doctor, history: visit.chiefComplaint || visit.symptoms || '' }
+  });
+}
 
 window.opdTestEditMedicationBatch = function (index) {
   const batch = window.opdTestMedicationBatchForIndex(index);

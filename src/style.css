@@ -25819,3 +25819,16 @@ body.opd-quick-open #view-opd_test[role="dialog"].queue-readonly:has(.rx-saved-v
     & iframe {display:block;width:100%;flex:1;min-height:0;border:0}
   }
 }
+
+#queueDocumentTitle .order-form-open {display:inline-flex!important;margin-left:12px;padding:5px 10px;white-space:nowrap}
+dialog.order-form-dialog[open] {display:flex;flex-direction:column;width:100vw;height:100dvh;max-width:none;max-height:none;margin:0;padding:0;border:0;background:#dce3eb}
+.order-form-dialog header {display:flex;align-items:center;gap:10px;padding:6px 12px;flex-wrap:wrap;background:white;color:#173e62}
+.order-form-dialog header :is(button,select) {font:inherit;border:1px solid #afc6da;background:white;border-radius:4px;padding:6px 12px}
+.order-form-dialog header button:first-of-type {background:#185f97;color:white}
+.order-form-dialog header button:disabled {opacity:.55}
+.order-form-dialog header button:last-child {margin-left:auto}
+.order-form-dialog iframe {width:100%;flex:1;min-height:0;border:none}
+
+body.opd-quick-open #view-opd_test[role="dialog"].queue-readonly #opdTestOrderPanelMedication:has(> .rx-saved-view) > :not(.rx-saved-view) {
+  display:none!important;
+}

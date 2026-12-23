@@ -13,9 +13,17 @@ export async function createRequestFormPdf(doc) {
     for (const element of sheet.querySelectorAll('.it-row[style*="background:white"], .it-replacement, .it-check, .it-field')) {
       const rect = element.getBoundingClientRect(), style = doc.defaultView.getComputedStyle(element);
       const x = (rect.left-bounds.left)*scale, y = (rect.top-bounds.top)*scale;
-      if (!element.classList.contains('it-check')) {
-        ctx.fillStyle='#fff';ctx.fillRect(x,y,rect.width*scale,rect.height*scale);
+      if (element.classList.contains('it-check')) {
+        ctx.save();
+        ctx.scale(scale,scale);
+        ctx.translate(x/scale,y/scale);
+        ctx.beginPath();
+        ctx.moveTo(1,10);ctx.lineTo(5,14);ctx.lineTo(13,3);
+        ctx.lineWidth=2.6;ctx.lineCap='round';ctx.lineJoin='round';
+        ctx.stroke();ctx.restore();
+        continue;
       }
+      ctx.fillStyle='#fff';ctx.fillRect(x,y,rect.width*scale,rect.height*scale);
       if (element.textContent.trim()) {
         ctx.fillStyle='#111';ctx.textBaseline='top';
         ctx.font=`${style.fontWeight} ${parseFloat(style.fontSize)*scale}px ${style.fontFamily}`;

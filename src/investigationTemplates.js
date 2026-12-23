@@ -126,7 +126,9 @@ export function renderInvestigationSheet(template, pageNumber, options = {}) {
   const other = last && template.id==='lab' && options.interactive && options.type==='lab'
     ? `<div class="it-other" style="${position({x:last.x,y:last.y+12,width:last.width,height:22},page)}">
         <label>Other US <input maxlength="120" aria-label="Other US" placeholder="ພິມລາຍການ…"></label><button type="button" aria-label="ເພີ່ມ Other US">+</button></div>` : '';
-  const sheet = `<section class="it-sheet" style="aspect-ratio:${page.width}/${page.height}" data-template-page="${pageNumber}"><img class="it-background" src="${esc(page.image)}" alt="${esc(template.title)} — ${pageNumber}" draggable="false">${masks}${heading}${overlay}${fields}${other}</section>`;
+  const annotations = (options.annotations || []).map(row =>
+    '<span class="it-field" style="'+position(row,page)+'font-size:10pt">'+esc(row.text)+'</span>').join('');
+  const sheet = `<section class="it-sheet" style="aspect-ratio:${page.width}/${page.height}" data-template-page="${pageNumber}"><img class="it-background" src="${esc(page.image)}" alt="${esc(template.title)} — ${pageNumber}" draggable="false">${masks}${heading}${overlay}${fields}${other}${annotations}</section>`;
   if (!options.interactive || options.fullPage) return sheet;
   const top = imaging ? 304 : Math.max(0,Math.min(page.pickerTop ?? Math.min(...rows.map(row=>row.y))-20,...rows.map(row=>row.y)));
   const bottom = Math.min(page.height,Math.max(page.pickerBottom ?? 0,...rows.map(row=>row.y+row.height)));
@@ -190,24 +192,58 @@ label.it-row{cursor:pointer;border-radius:2px}label.it-row:hover{background:#007
 @media print{.it-selected{background:transparent;outline:0}.it-sheet{break-after:page;break-inside:avoid}.it-sheet:last-child{break-after:auto}}
 `;
 
-export function buildInvestigationPreviewDocument({ type, template, items = [], patient = {}, encounter = {}, orderNo = '', orderedAt }) {
+export function buildInvestigationPreviewDocument({ embedded = false, type, template, items = [], patient = {}, encounter = {}, draft = false, orderedAt }) {
   const selected = items.map(item => item.formName || item.name);
   const date = new Date(orderedAt || Date.now());
   const fullName = patient.title && !String(patient.name || '').startsWith(patient.title) ? `${patient.title} ${patient.name || ''}` : patient.name;
   const values = { patientId: patient.id, patientName: fullName, phone: patient.phone,
-    diagnosis: encounter.diagnosis, history: encounter.history, doctor: encounter.doctor, orderNo,
+    diagnosis: encounter.diagnosis, history: encounter.history, doctor: encounter.doctor,
     date: Number.isNaN(date.getTime()) ? String(orderedAt || '') : date.toLocaleDateString('en-GB') };
-  const missing = items.filter(item => !template.items.some(row => row.enabled !== false && itemMatches(row,item.formName || item.name)));
+  const active = template.items.filter(row => row.enabled !== false);
+  const used = new Set(active.filter(row => selected.some(name => itemMatches(row,name))).map(row => row.page));
+  const missing = items.filter(item => !active.some(row => itemMatches(row,item.formName || item.name)));
+  const annotations = [];
+  const slot = type === 'ultrasound' && active.find(row => row.page === 1 && row.type === type && /^others? us/i.test(row.name));
+  if (missing.length && slot && slot.width >= 170 && missing[0].name.length <= 22) {
+    selected.push(slot.name);
+    used.add(1);
+    annotations.push({x:slot.x+65,y:slot.y,width:slot.width-65,height:slot.height,text:missing.shift().name});
+  }
+  // Keep overflow and clinical notes on the appendix rather than clipping them.
+  const first = template.pages[0];
+  if (missing.length && ['/order-forms/lab-1.png','/order-forms/imaging-1.png'].includes(first.image)
+      && !active.some(row => row.page === 1 && row.y+row.height>741)) {
+    const names = [];
+    while (missing.length && [...names,missing[0].name].join(' / ').length <= 60) names.push(missing.shift().name);
+    if (names.length) {
+      used.add(1);
+      annotations.push({x:14,y:745,width:566,height:22,text:'✓ Others · '+names.join(' / ')});
+    }
+  }
+  const sheets = template.pages.flatMap((page,index) => {
+    if (items.length && !used.has(index+1)) return [];
+    const identity = [draft && "ຮ່າງ",values.patientId,fullName,values.date].filter(Boolean).join(' · ');
+    const extra = index === 0 ? [...annotations] : [
+      {x:14,y:749,width:566,height:20,text:identity},
+      {x:14,y:770,width:566,height:18,text:[values.diagnosis,values.doctor].filter(Boolean).join(' · ')}
+    ];
+    if (draft && index === 0) extra.push({x:14,y:773,width:180,height:15,text:'ຮ່າງ · ຍັງບໍ່ບັນທຶກ'});
+    return [renderInvestigationSheet(template,index+1,{selected,type,fields:template.fields,values,annotations:extra})];
+  });
   const notes = items.filter(item => item.instructions || item.priority === 'Urgent');
-  const appendix = missing.length || notes.length ? `<section class="it-appendix"><h2>ລາຍການເພີ່ມເຕີມ / ຄຳແນະນຳ</h2><p>${esc(values.patientId)} · ${esc(values.patientName)} · ${esc(orderNo)}</p>${missing.map(item => `<p>☑ ${esc(item.name)}</p>`).join('')}${notes.map(item => `<p><b>${esc(item.name)}</b>: ${esc(item.instructions || '')} ${item.priority === 'Urgent' ? '— Urgent' : ''}</p>`).join('')}</section>` : '';
+  const appendix = missing.length || notes.length ? `<section class="it-appendix"><h2>ລາຍການເພີ່ມເຕີມ / ຄຳແນະນຳ</h2><p>${esc(values.patientId)} · ${esc(values.patientName)}${draft?' · ຮ່າງ':''}</p>${missing.map(item => `<p>☑ ${esc(item.name)}</p>`).join('')}${notes.map(item => `<p><b>${esc(item.name)}</b>: ${esc(item.instructions || '')} ${item.priority === 'Urgent' ? '— Urgent' : ''}</p>`).join('')}</section>` : '';
   const origin = globalThis.location?.origin;
   const base = origin && /^https?:\/\//.test(origin) ? `<base href="${esc(origin)}/">` : '';
-  return `<!doctype html><html lang="lo"><head><meta charset="utf-8">${base}<title>${esc(template.title)} — ${esc(patient.id || '')}</title><style>
+  const head = `<!doctype html><html lang="lo"><head><meta charset="utf-8">${base}<title>${esc(template.title)} — ${esc(patient.id || '')}</title><style>
   @page{size:A4 portrait;margin:5mm}*{box-sizing:border-box}body{margin:0;background:#dce3eb;font-family:'Phetsarath OT','Noto Sans Lao',Arial,sans-serif}
   ${investigationSheetStyles}
+  .it-document .it-check{font:900 14pt/1 Arial;left:-3px;top:-3px;-webkit-text-stroke:.65px black}
   .it-toolbar{position:sticky;top:0;z-index:3;display:flex;gap:16px;align-items:center;padding:12px 20px;background:#173e62;color:white}.it-toolbar button{padding:10px 20px;cursor:pointer;border:0;border-radius:6px;font:inherit}.it-document{width:210mm;margin:20px auto}.it-sheet{width:210mm;height:297mm;margin-bottom:16px;box-shadow:0 3px 16px #0002}.it-appendix{background:white;padding:15mm;min-height:297mm;break-before:page}
   @media print{html,body{background:white;width:auto;height:auto}.it-toolbar{display:none}.it-document{margin:0;width:100%}.it-sheet{width:100%;height:auto;min-height:0;margin:0;box-shadow:none;break-inside:avoid;page-break-inside:avoid;break-after:page;page-break-after:always}.it-sheet:last-child{break-after:auto;page-break-after:auto}.it-appendix{margin:0;min-height:0;padding:5mm;break-before:page}}
-  </style></head><body><header class="it-toolbar"><button id="backButton" onclick="returnToOrder()">← ກັບຄືນ</button><strong>${esc(template.title)} · Preview</strong><button id="printButton" disabled onclick="printRequestPdf()">ພິມ / Print PDF</button><span id="previewStatus">ກຳລັງໂຫຼດ...</span></header><main class="it-document">${template.pages.map((_,index) => renderInvestigationSheet(template,index+1,{ selected,type,fields:template.fields,values })).join('')}${appendix}</main><script>
+  </style></head><body>`;
+  const content = `<main class="it-document">${sheets.join('')}${appendix}</main>`;
+  if (embedded) return head + content + "</body></html>";
+  return `${head}<header class="it-toolbar"><button id="backButton" onclick="returnToOrder()">← ກັບຄືນ</button><strong>${esc(template.title)} · Preview</strong><button id="printButton" disabled onclick="printRequestPdf()">ພິມ / Print PDF</button><span id="previewStatus">ກຳລັງໂຫຼດ...</span></header>${content}<script>
   const createRequestFormPdf = ${createRequestFormPdf.toString()};
   let requestPdfUrl = '';
   async function printRequestPdf() {
@@ -233,7 +269,7 @@ export function buildInvestigationPreviewDocument({ type, template, items = [], 
         while ((field.scrollWidth > field.clientWidth || field.scrollHeight > field.clientHeight) && size > 8) { size -= .5; field.style.fontSize = size + 'px'; }
       });
       document.getElementById('printButton').disabled = false;
-      document.getElementById('previewStatus').textContent = 'A4 · ${template.pages.length} ໜ້າ · ຂອບ 5mm';
+      document.getElementById('previewStatus').textContent = 'A4 · ${sheets.length + Number(!!appendix)} ໜ້າ · ຂອບ 5mm';
     } catch { document.getElementById('previewStatus').textContent = 'ໂຫຼດຮູບແບບຟອມບໍ່ສຳເລັດ · ກະລຸນາເປີດ preview ໃໝ່'; }
   })();
   </script></body></html>`;

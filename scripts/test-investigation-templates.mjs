@@ -60,6 +60,7 @@ vm.runInContext(block('window.opdTestInvestigationTypeMeta =','window.opdTestSet
 vm.runInContext(block('window.opdTestPrintOrderBatch =','window.opdTestEditMedicationBatch ='),context);
 actualWindow.opdTestPrintOrderBatch('lab',0);
 assert.equal(opened,1);
+assert.ok(!printed.includes('LOCAL-BATCH'));
 assert.ok(printed.includes('lab-1.png') && printed.includes('TEST-PRINT'));
 assert.equal((printed.match(/class="it-check"/g)||[]).length,1);
 actualWindow.can=()=>false;actualWindow.opdTestPrintOrderBatch('lab',0);
@@ -91,3 +92,13 @@ const saved=storage.value;
 installInvestigationTemplates({canEdit:()=>false});window.itEditorAction('deleteTemplate');
 assert.equal(storage.value,saved);
 console.log('Investigation templates: catalog, search, preview, escaping, CRUD, activation, permissions and persistence passed.');
+
+for (const type of ['lab','ultrasound','xray']) {
+ const template = templates.find(t=>t.id===(type==='lab'?'lab':'imaging'));
+ const name = template.items.find(row=>row.type===type && row.page===1).name;
+ const html = buildInvestigationPreviewDocument({type,template,items:[{name},{name:'Example additional'}],embedded:true});
+ assert.equal((html.match(/data-template-page="/g)||[]).length,1);
+ assert.ok(html.includes('Example additional') && !html.includes('class="it-appendix"'));
+}
+const pageTwo = buildInvestigationPreviewDocument({type:'lab',template:templates[0],patient:{id:'TEST-ID'},items:[{name:templates[0].items.find(row=>row.page===2).name}]});
+assert.ok(pageTwo.includes('data-template-page="2"') && !pageTwo.includes('data-template-page="1"') && pageTwo.includes('TEST-ID'));

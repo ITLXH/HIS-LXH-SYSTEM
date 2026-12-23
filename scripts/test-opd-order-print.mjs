@@ -92,6 +92,7 @@ const misplacedQuantityMedication = normalizeMedicationPrintItem({
 assert.equal(misplacedQuantityMedication.quantity, '2');
 assert.equal(misplacedQuantityMedication.dosage, '');
 
+assert.doesNotMatch(prescription, /ORDER-001/);
 const correctedPrescription = buildOpdOrderPrintDocument({
   ...common,
   type: 'medication',
