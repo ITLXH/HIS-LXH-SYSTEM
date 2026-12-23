@@ -1,3 +1,5 @@
+import {splitDose} from './medicationDraftRows.js';
+import {routes} from './medicationDraftRows.js'
 const escapePrintHtml = value => String(value ?? '')
   .replace(/&/g, '&amp;')
   .replace(/</g, '&lt;')
@@ -103,8 +105,8 @@ const printStyles = `
   .xray-request { width: 64%; }
   .xray-result { width: 36%; }
   .rx-table { height: 142mm; }
-  .rx-table .rx-item-row { height: 7.5mm; }
-  .rx-table .rx-item-row td { height: 7.5mm; border-top: 0; border-bottom: 0; padding: .7mm 2mm; line-height: 1.22; }
+  .rx-table .rx-item-row { height: 6.5mm; }
+  .rx-table .rx-item-row td { height: 6.5mm; border-top: 0; border-bottom: 0; padding: .55mm 1.2mm; line-height: 1.35; font-size:13px; }
   .rx-table .rx-fill-row { height: auto; }
   .rx-table tbody tr:last-child td { border-top: 0; }
   .rx-number { width: 5%; }
@@ -193,29 +195,92 @@ const renderImagingSheet = data => {
     <div class="single-signature"><div class="signature-name"></div><b>ລາຍເຊັນແພດ</b></div>`;
 };
 
+const printLabels = new Map(Object.entries({
+  ...routes, Once:'ຄັ້ງດຽວ', ONCE:'ຄັ້ງດຽວ', STAT:'ທັນທີ', PRN:'ເມື່ອມີອາການ',
+  OD:'ມື້ລະ 1 ຄັ້ງ', BID:'ມື້ລະ 2 ຄັ້ງ', TID:'ມື້ລະ 3 ຄັ້ງ', QID:'ມື້ລະ 4 ຄັ້ງ'
+}));
+
+function prescriptionFields(source, dosage) {
+  const raw = firstPrintValue(source.dose);
+  let dose = /^\d+(?:\.\d+)?$/.test(raw) && source.doseUnit ? raw+' '+source.doseUnit : raw;
+  const parts = dosage.split(' · ');
+  if (/^\d+(?:\.\d+)?$/.test(raw) && !source.doseUnit) {
+    const saved = parts.slice(0,2).find(text => splitDose(text).unit && splitDose(text).amount === raw);
+    if (saved) dose = saved;
+  }
+  const index = parts.findIndex(text => text === dose || text === raw);
+  if (dose && index >= 0) parts.splice(index,1);
+  const directions = parts.map(text => printLabels.get(text) ?? text.replace(/^(\d+) days?$/i,'$1 ມື້')).join(' · ');
+  return {dose,directions};
+}
+
 const renderPrescriptionSheet = data => {
   const rows = (data.items || []).map((source, index) => {
     const item = normalizeMedicationPrintItem(source);
+    const {dose,directions} = prescriptionFields(source, item.dosage);
     return `<tr class="rx-item-row">
     <td class="rx-number">${index + 1}</td>
     <td class="rx-name">${escapePrintHtml(item.name || '')}</td>
+    <td class="rx-dose">${escapePrintHtml(dose)}</td>
     <td class="rx-qty">${escapePrintHtml(item.quantity || '')}</td>
-    <td class="rx-directions">${escapePrintHtml(item.dosage || '')}</td>
+    <td class="rx-directions">${escapePrintHtml(directions)}</td>
     <td class="rx-note">${escapePrintHtml(item.note || '')}</td>
   </tr>`;
   }).join('');
-  const fillRow = '<tr class="rx-fill-row"><td></td><td></td><td></td><td></td><td></td></tr>';
-  return `${renderHeader({ ...data, title: 'ໃບສັ່ງຢາ', titleEnglish: 'Prescription' })}
-    ${renderPatient(data.patient, { includeUrgentPhone: true })}
-    <div class="diagnosis"><b>ບົ່ງມະຕິພະຍາດ / Diagnosis:</b> ${valueOrLine(data.encounter?.diagnosis)}</div>
+  const fillRow = '<tr class="rx-fill-row"><td></td><td></td><td></td><td></td><td></td><td></td></tr>';
+  const {date,time}=formatPrintDateTime(data.orderedAt);
+  const patient=data.patient || {};
+  return `<style>
+    .sheet.rx { display:block; overflow-wrap:anywhere; }
+    .rx img {display:block;width:100%}
+    .rx-top {display:grid; grid-template-columns:38% 34% 28%; align-items:center; min-height:47mm; padding:2mm}
+    .rx-id {border:1px solid #777;border-radius:5mm; padding:4mm 2mm;line-height:2.25}
+    .rx-top h2 {text-align:center;font-size:16px}
+    .rx-top aside {align-self:start;line-height:2.2}
+    .rx .diagnosis {margin:0 4mm 4mm}
+    .rx .rx-table th {font-size:12px; padding:1.2mm 0; vertical-align:middle}
+    .rx .rx-table tr,.rx-end,.rx-top {break-inside:avoid}
+    .rx .rx-number {width:5%;text-align:center}
+    .rx .rx-name {width:24%}
+    .rx .rx-dose {width:11%;text-align:center}
+    .rx .rx-qty {width:11%}
+    .rx .rx-directions {width:37%}
+    .rx .rx-note {width:12%}
+    .rx .recommendation {border-top:1px solid #222;margin-top:-1px;line-height:8mm;min-height:27mm}
+    .rx .recommendation {white-space:pre-wrap; text-decoration:underline dotted; text-underline-offset:1mm}
+    .rx .rx-item-row td:is(.rx-name,.rx-dose,.rx-qty) {font-size:14px}
+    .rx .rx-item-row td.rx-number {font-size:12px}
+    .rx .rx-item-row + .rx-item-row td {border-top:1px solid #ddd}
+    .rx .rx-signatures {padding:8mm 4mm 2mm;gap:15mm}
+    .rx .rx-signatures div {border-bottom:1px dotted;text-align:left}
+    .rx .rx-id div,.rx aside div {border-bottom:1px dotted #777}
+    .rx-draft {display:block;color:#a00;border:2px solid;text-align:center}
+    @media screen { .sheet.rx {padding-top:6mm} }
+    ${data.embedded ? `@media screen {
+      html {background:#525659;padding:12px 0}
+      body {width:210mm;min-height:297mm;margin:0 auto;padding:8mm;box-shadow:0 2px 8px #0005}
+      .sheet.rx {padding-top:0}
+    }` : ''}
+  </style>
+    <img src="${escapePrintHtml(data.rxLetterhead || '/luckxay-logo.jpg')}" alt="ໂຮງໝໍ ຫຼັກໄຊ · Luckxay Hospital">
+    <div class="rx-top">
+      <div class="rx-id">
+        <div>ລະຫັດລູກຄ້າ: ${escapePrintHtml(patient.id)}</div>
+        <div>ຊື່ ແລະ ນາມສະກຸນ: ${escapePrintHtml(patientFullName(patient))}</div>
+        <div class="patient-urgent-row" aria-label="Telephone / Urgent tel">ເບີໂທລະສັບ: ${escapePrintHtml(patient.phone)}</div>
+      </div>
+      <h2>ໃບສັ່ງຢາ (Prescription)${data.draft?'<small class="rx-draft">ຮ່າງ · ຍັງບໍ່ບັນທຶກ</small>':''}</h2>
+      <aside><div>ເລກທີ: ${data.draft?'':escapePrintHtml(data.orderNo)}</div><div>ວັນທີ: ${date} <time aria-label="ເວລາ / Time:">${time}</time></div></aside>
+    </div>
+    <div class="diagnosis">ມະຕິພະຍາດ/Diagnosis: ${escapePrintHtml(data.encounter?.diagnosis)}</div>
     <table class="rx-table">
-      <thead><tr><th class="rx-number">ລ/ດ</th><th class="rx-name">Name of Drug&nbsp; ຊື່ຢາ</th><th class="rx-qty">ຈຳນວນ / Capsule</th><th class="rx-directions">ວິທີກິນ / Dosage</th><th class="rx-note">ໝາຍເຫດ / Note</th></tr></thead>
+      <thead><tr><th class="rx-number">ລ/ດ</th><th class="rx-name">Name of Drug&nbsp; ຊື່ຢາ</th><th class="rx-dose">ຈຳນວນ/ຄັ້ງ</th><th class="rx-qty">ຈຳນວນລວມ</th><th class="rx-directions">ວິທີໃຊ້ / Dosage</th><th class="rx-note">ໝາຍເຫດ / Note</th></tr></thead>
       <tbody>${rows}${fillRow}</tbody>
     </table>
-    <div class="recommendation"><b>ຄຳແນະນຳ / Recommendation:</b><div class="recommendation-lines">${escapePrintHtml(data.encounter?.recommendation || '')}</div></div>
-    <div class="signatures rx-signatures">
-      <div><div class="signature-name"></div><b>ລາຍເຊັນເພສັດ / Pharmacist</b></div>
-      <div><div class="signature-name"></div><b>ລາຍເຊັນແພດ / Doctor</b></div>
+    <div class="rx-end">
+      <div class="recommendation">ຄຳແນະນຳ / Recommendation: ${escapePrintHtml(data.encounter?.recommendation)}</div>
+      <div class="signatures rx-signatures"><div>ລາຍເຊັນ Pharmacist:</div><div>ລາຍເຊັນ doctor: ${escapePrintHtml(data.encounter?.doctor || '')} </div></div>
+      ${data.rxFooter ? `<img src="${escapePrintHtml(data.rxFooter)}" alt="Luckxay Hospital">` : ''}
     </div>`;
 };
 
@@ -227,7 +292,7 @@ export function buildOpdOrderPrintDocument(data = {}) {
     ? ''
     : `<script>window.addEventListener('load',function(){setTimeout(function(){window.focus();window.print();},250);});<\/script>`;
   return `<!doctype html><html lang="lo"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title><style>${printStyles}</style></head>
-    <body><main class="sheet">${content}</main><div class="print-actions"><button type="button" onclick="window.print()">Print</button></div>
+    <body><main class="sheet${type==="medication"?" rx":""}">${content}</main>${data.embedded ? '' : '<div class="print-actions"><button type="button" onclick="window.print()">Print</button></div>'}
     ${autoPrintScript}</body></html>`;
 }
 

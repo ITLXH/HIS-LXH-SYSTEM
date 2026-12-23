@@ -66,8 +66,8 @@ assert.match(prescription, /rx-signatures/);
 assert.match(prescription, /\.patient-row-primary \{ grid-template-columns: minmax\(0, 1\.75fr\)/);
 assert.match(prescription, /\.field-value \{[^}]*font-size: 12\.5px/);
 assert.match(prescription, /\.rx-table \{ height: 142mm/);
-assert.match(prescription, /\.rx-table \.rx-item-row \{ height: 7\.5mm/);
-assert.match(prescription, /\.rx-table \.rx-item-row td \{[^}]*padding: \.7mm 2mm/);
+assert.match(prescription, /\.rx-table \.rx-item-row \{ height: 6\.5mm/);
+assert.match(prescription, /\.rx-table \.rx-item-row td \{[^}]*padding: \.55mm 1\.2mm/);
 assert.match(prescription, /\.signatures \{[^}]*margin-top: 2mm/);
 assert.doesNotMatch(prescription, /\.signatures \{[^}]*margin-top: auto/);
 assert.doesNotMatch(prescription, />Dr Test</);
@@ -101,7 +101,7 @@ const correctedPrescription = buildOpdOrderPrintDocument({
   ]
 });
 assert.match(correctedPrescription, /<td class="rx-qty">2<\/td>\s*<td class="rx-directions"><\/td>/);
-assert.match(correctedPrescription, /<td class="rx-qty">15<\/td>\s*<td class="rx-directions">500 mg · PO · TID · 5 days<\/td>/);
+assert.match(correctedPrescription, /<td class="rx-qty">15<\/td>\s*<td class="rx-directions">ກິນ · ມື້ລະ 3 ຄັ້ງ · 5 ມື້<\/td>/);
 
 const escaped = buildOpdOrderPrintDocument({
   ...common,
@@ -131,3 +131,5 @@ assert.match(mainSource, /normalizeMedicationPrintItem\(item\)/);
 assert.doesNotMatch(mainSource, /\(medication\.quantity \|\| medication\.qty\) \? `Qty/);
 
 console.log('OPD X-Ray, Ultrasound and prescription print template tests passed.');
+
+assert.ok(prescription.includes('.rx .rx-directions {width:37%}'))

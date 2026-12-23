@@ -14,7 +14,8 @@ const nativeDraft = ['dose', 'route', 'frequency', 'duration', 'quantity'].reduc
 const [nativeLine] = prepareNativeLines([{ ...nativeDraft, prescriptionItemId: 'SYN-1' }]);
 assert.equal(nativeLine.sourceDrugId, 'drug-1');
 assert.equal(nativeLine.unitCode, 'TAB');
-assert.equal(nativeLine.instructions, '1 · PO · BID · 5 days');
+assert.equal(nativeLine.dose,'1');
+assert.equal(nativeLine.instructions, '1 ເມັດ · PO · BID · 5 days');
 assert.equal(row.instructions, '5 mg · PO · OD · 30 days');
 assert.equal(invalidCatalogDraftIndex([row]), -1);
 
@@ -59,3 +60,14 @@ assert.equal(invalidCatalogDraftIndex([updateCatalogDraft(scheduled,'frequency',
 const [saved] = prepareNativeLines([{...scheduled,prescriptionItemId:'SYN-2'}]);
 assert.deepEqual(savedSchedule(saved.instructions),['ຫຼັງອາຫານ','ສວາຍ','ແລງ']);
 assert.deepEqual(savedSchedule(nativeLine.instructions),[]);
+
+for (const frequency of ['Once','ONCE']) {
+  let single = updateCatalogDraft(empty,'frequency',frequency)
+  for (const time of ['ເຊົ້າ','ແລງ']) {
+    single = updateCatalogDraft(single,'period',time)
+    assert.deepEqual(single.periods,[time])
+    assert.equal(single.frequency,frequency)
+    assert.equal(single.instructions,'ຄັ້ງດຽວ '+time)
+  }
+  assert.deepEqual(updateCatalogDraft(single,'period','ແລງ').periods,[])
+}

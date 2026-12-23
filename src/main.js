@@ -1,5 +1,7 @@
+import rxLetterhead from './rx-letterhead.png?inline';
+import rxFooter from './rx-footer.png?inline';
 import { openRecordBook } from './recordBook.js';
-import {renderOpdDraftTable} from './opdDraftTable.js';
+import {doseAmount,renderOpdDraftTable} from './opdDraftTable.js';
 import { createPatientLookupAjax } from './patientLookup.js';
 import { readQueuePdfs } from './opdQueueLis.js';
 import { watchVisitResults, paintServiceCounts, queueSignal, updateQueueSignal } from './opdVisitResults.js';
@@ -8,7 +10,7 @@ import { installNativePrescriptionSubmit, prepareNativeLines, formatNativeLineEr
 import { medicationDirectionOptions } from './medicationDirections.js';
 import { createPmcOrderReceiptNotice } from './pmcOrderReceiptNotice.js';
 import { loadPmcMedicineCatalogue } from './pmcMedicineCatalogue.js';
-import { savedSchedule, createCatalogDraft, updateCatalogDraft, invalidCatalogDraftIndex, syncCatalogDraftValues } from './medicationDraftRows.js';
+import { localRoutes, savedSchedule, createCatalogDraft, updateCatalogDraft, invalidCatalogDraftIndex, syncCatalogDraftValues } from './medicationDraftRows.js';
 import { defaultMedicationOptions, defaultMedicationDurations, medicationOptions, durationOptions, validMedicationMasterValue } from './medicationOrderOptions.js';
 import JsBarcode from 'jsbarcode';
 import { createOpdTicketBackend, mountOpdTicketWorkspace } from './opdTicketWorkspace.js';
@@ -10989,6 +10991,7 @@ function showQueueDocument() {
     results.id = 'queueResultDocument';
     origin.panel.prepend(results);
     origin.results = results;
+    if (origin.readOnly && origin.requestedTab === 'medication') showPrescriptionView(origin);
     renderQueueReports(window.opdTestState.orders);
   }
   root.scrollTop = root.querySelector('.opdt-emr-body').scrollTop = 0;
@@ -11021,6 +11024,46 @@ function showQueueDocument() {
     }
   };
   document.addEventListener('keydown', origin.keys);
+}
+
+function showPrescriptionView(origin) {
+  const batches = window.opdTestMedicationBatches().reverse();
+  if (!batches.length) return;
+  const view = document.createElement('section');
+  view.className = 'rx-saved-view';
+  const toolbar = document.createElement('div');
+  const select = document.createElement('select');
+  select.setAttribute('aria-label','ເລືອກໃບສັ່ງຢາ');
+  batches.forEach((batch,i) => select.add(new Option('ໃບສັ່ງຢາ '+(batches.length-i)+' · '+new Date(batch.prescribedAt).toLocaleString('en-GB'),i)));
+  const frame = document.createElement('iframe');
+  frame.title = 'ໃບສັ່ງຢາ';
+  frame.setAttribute('sandbox','');
+  select.onchange = () => {
+    if (origin !== quickOrderOrigin) return;
+    frame.srcdoc = prescriptionDocument(batches[select.selectedIndex],false,false);
+  };
+  toolbar.append(select);
+  if (window.can('opd','print')) {
+    const print = document.createElement('button');
+    print.type = 'button';
+    print.className = 'btn emr-his-btn-primary';
+    print.textContent = 'ພິມໃບສັ່ງຢາ';
+    print.onclick = () => {
+      if (origin !== quickOrderOrigin || !window.can('opd','print')) return;
+      const batch = batches[select.selectedIndex];
+      const live = window.opdTestMedicationBatchForIndex(batch.entries[0].index);
+      if (live?.key !== batch.key) {
+        window.opdTestSimpleAlert('PMC','ກະລຸນາເປີດໃບສັ່ງຢາຄືນໃໝ່','warning');
+        return;
+      }
+      window.opdTestPrintOrderBatch('medication',batch.entries[0].index);
+    };
+    toolbar.append(print);
+  }
+  view.append(toolbar,frame);
+  origin.rxView = view;
+  origin.panel.prepend(view);
+  select.onchange();
 }
 
 function renderQueueReports(orders) {
@@ -11077,6 +11120,7 @@ async function showQueueFile(origin, url, container) {
 
 function closeQueueDocument() {
   window.opdTestStopLisPolling?.();
+  quickOrderOrigin.rxView?.remove();
   quickOrderOrigin.results?.remove();
   quickOrderOrigin.files?.forEach(url => URL.revokeObjectURL(url));
   const root = document.getElementById('view-opd_test');
@@ -25119,7 +25163,9 @@ window.opdTestRenderMedicationPickerDraft = function () {
   if (!target) return;
   const draft = window.opdTestMedicationPickerDraft || [];
   if (count) count.textContent = draft.length;
-  renderOpdDraftTable(target, draft, medicationOptions(masterDataStore.MedicationRoute, 'route'), masterDataStore, window.opdTestHtml);
+  const available = medicationOptions(masterDataStore.MedicationRoute, 'route');
+  const extra = Object.entries(localRoutes).filter(([code,label])=>!available.some(([c,l])=>c===code||l===label));
+  renderOpdDraftTable(target, draft, [...available,...extra], masterDataStore, window.opdTestHtml);
   target.oninput = event => {
     const input = event.target;
     if (!input.matches('input[data-field]')) return;
@@ -25130,7 +25176,10 @@ window.opdTestRenderMedicationPickerDraft = function () {
     const row = draft[index] = updateCatalogDraft(draft[index],field,input.value);
     if (field !== 'quantity') tr.querySelector('[data-field=quantity]').value=row.quantity;
     tr.querySelector('.opdt-med-auto-quantity').hidden=!(row.autoQuantity && row.quantity);
-    input.onchange = () => { input.value=row[field]; };
+    input.onchange = () => {
+      input.value=field==='dose' ? doseAmount(row.dose) : row[field];
+      if(field==='dose') tr.querySelector('[data-dose-unit]').value=row.doseUnit || '';
+    };
   };
 };
 
@@ -25496,65 +25545,22 @@ window.opdTestViewMedicationBatch = function (index) {
   });
 };
 
-window.opdTestPrintOrderBatch = function (requestedType, index) {
-  if (typeof window.can === 'function' && !window.can('opd', 'print')) {
-    window.requireHisAction?.('opd', 'print', ['doctor']);
-    return;
-  }
-
-  const normalizedInvestigationType = window.opdTestInvestigationTypeMeta?.(requestedType)?.type;
-  const type = requestedType === 'medication' ? 'medication' : normalizedInvestigationType;
-  if (!['lab', 'ultrasound', 'xray', 'medication'].includes(type)) {
-    window.opdTestSimpleAlert('ບໍ່ຮອງຮັບການພິມ', 'ປະເພດ Order ນີ້ຍັງບໍ່ມີແບບຟອມພິມ.', 'warning');
-    return;
-  }
-  const batch = type === 'medication'
-    ? window.opdTestMedicationBatchForIndex(index)
-    : window.opdTestInvestigationBatchForIndex(index);
-  if (!batch?.entries?.length || (type !== 'medication' && batch.type !== type)) {
-    window.opdTestSimpleAlert('ບໍ່ພົບ Order', 'ກະລຸນາເລືອກຊຸດ Order ທີ່ຕ້ອງການພິມ.', 'warning');
-    return;
-  }
-
+function prescriptionDocument(batch, preview, autoPrint) {
+  const type = "medication";
   const visit = window.opdTestSelectedVisit || {};
   const diagnosis = window.opdTestDiagnosisValues?.().join(', ') || visit.diagnosis || '';
   const doctor = document.getElementById('opdTestDoctor')?.value?.trim() || visit.doctor || currentUser?.name || '';
   const recommendation = document.getElementById('opdTestAdvice')?.value?.trim() || visit.advice || '';
   const orderNo = batch.key || batch.entries[0]?.item?.orderBatchId || batch.entries[0]?.item?.prescriptionBatchId || '';
-  const orderedAt = type === 'medication' ? batch.prescribedAt : batch.orderedAt;
+  const orderedAt = batch.prescribedAt;
   const items = batch.entries.map(({ item }) => {
-    if (type !== 'medication') {
-      return {
-        name: item.name || '',
-        formName: labsMasterList.find(lab => lab.name === item.name)?.formReference?.name || item.name || '',
-        instructions: item.instructions || item.note || '',
-        priority: item.priority || item.priorityValue || ''
-      };
-    }
-    return normalizeMedicationPrintItem(item);
+    const printed = normalizeMedicationPrintItem(item);
+    if (item.unit && /^\d+(?:\.\d+)?$/.test(printed.quantity)) printed.quantity += ' ' + item.unit;
+    return {...printed, dose:item.dose, doseUnit:item.doseUnit};
   });
 
-  const popup = window.open('', '_blank', 'width=980,height=1100');
-  if (!popup) {
-    window.opdTestSimpleAlert('Print blocked', 'ກະລຸນາອະນຸຍາດ Pop-up ເພື່ອເປີດໜ້າພິມ.', 'warning');
-    return;
-  }
-  popup.document.open();
-  if (type !== 'medication') {
-    const template = window.getInvestigationTemplateForType(type);
-    if (!template) { popup.close(); window.opdTestSimpleAlert('ບໍ່ພົບແບບໃບສັ່ງ', 'ກະລຸນາຕັ້ງຄ່າແບບໃບສັ່ງກວດ', 'warning'); return; }
-    popup.document.write(buildInvestigationPreviewDocument({ type, template, items, orderNo, orderedAt,
-      patient: { id: visit.patientId || document.getElementById('opdTestPatientId')?.textContent?.trim() || '',
-        title: visit.title || visit.patientTitle || visit.Title || '',
-        name: visit.patientName || document.getElementById('opdTestPatientName')?.textContent?.trim() || '',
-        phone: visit.phone || visit.phoneNumber || '' },
-      encounter: { diagnosis, doctor, history: visit.chiefComplaint || visit.symptoms || '' }
-    }));
-    popup.document.close();
-    return;
-  }
-  popup.document.write(buildOpdOrderPrintDocument({
-    type,
+  return buildOpdOrderPrintDocument({
+    type, draft: preview, autoPrint, embedded: !preview && !autoPrint, rxLetterhead, rxFooter,
     hospital: {
       name: 'ໂຮງໝໍ ຫຼັກໄຊ',
       englishName: 'Luckxay Hospital',
@@ -25577,7 +25583,66 @@ window.opdTestPrintOrderBatch = function (requestedType, index) {
     orderNo,
     orderedAt,
     items
-  }));
+  });
+}
+
+window.opdTestPrintOrderBatch = function (requestedType, index, draftPreview = false) {
+  if (typeof window.can === 'function' && !window.can('opd', 'print')) {
+    window.requireHisAction?.('opd', 'print', ['doctor']);
+    return;
+  }
+
+  const normalizedInvestigationType = window.opdTestInvestigationTypeMeta?.(requestedType)?.type;
+  const type = requestedType === 'medication' ? 'medication' : normalizedInvestigationType;
+  if (!['lab', 'ultrasound', 'xray', 'medication'].includes(type)) {
+    window.opdTestSimpleAlert('ບໍ່ຮອງຮັບການພິມ', 'ປະເພດ Order ນີ້ຍັງບໍ່ມີແບບຟອມພິມ.', 'warning');
+    return;
+  }
+  const preview = draftPreview && type === 'medication';
+  const batch = preview ? { entries: (window.opdTestMedicationPickerDraft || []).map(item=>({item})), prescribedAt:new Date() }
+    : type === 'medication'
+    ? window.opdTestMedicationBatchForIndex(index)
+    : window.opdTestInvestigationBatchForIndex(index);
+  if (!batch?.entries?.length || (type !== 'medication' && batch.type !== type)) {
+    window.opdTestSimpleAlert('ບໍ່ພົບ Order', 'ກະລຸນາເລືອກຊຸດ Order ທີ່ຕ້ອງການພິມ.', 'warning');
+    return;
+  }
+
+  const popup = window.open('', '_blank', 'width=980,height=1100');
+  if (!popup) {
+    window.opdTestSimpleAlert('Print blocked', 'ກະລຸນາອະນຸຍາດ Pop-up ເພື່ອເປີດໜ້າພິມ.', 'warning');
+    return;
+  }
+  popup.document.open();
+  if (type !== 'medication') {
+    const visit = window.opdTestSelectedVisit || {};
+    const diagnosis = window.opdTestDiagnosisValues?.().join(', ') || visit.diagnosis || '';
+    const doctor = document.getElementById('opdTestDoctor')?.value?.trim() || visit.doctor || currentUser?.name || '';
+    const orderNo = batch.key || batch.entries[0]?.item?.orderBatchId || batch.entries[0]?.item?.prescriptionBatchId || '';
+    const orderedAt = batch.orderedAt;
+    const items = batch.entries.map(({ item }) => {
+
+        return {
+          name: item.name || '',
+          formName: labsMasterList.find(lab => lab.name === item.name)?.formReference?.name || item.name || '',
+          instructions: item.instructions || item.note || '',
+          priority: item.priority || item.priorityValue || ''
+        };
+    });
+
+    const template = window.getInvestigationTemplateForType(type);
+    if (!template) { popup.close(); window.opdTestSimpleAlert('ບໍ່ພົບແບບໃບສັ່ງ', 'ກະລຸນາຕັ້ງຄ່າແບບໃບສັ່ງກວດ', 'warning'); return; }
+    popup.document.write(buildInvestigationPreviewDocument({ type, template, items, orderNo, orderedAt,
+      patient: { id: visit.patientId || document.getElementById('opdTestPatientId')?.textContent?.trim() || '',
+        title: visit.title || visit.patientTitle || visit.Title || '',
+        name: visit.patientName || document.getElementById('opdTestPatientName')?.textContent?.trim() || '',
+        phone: visit.phone || visit.phoneNumber || '' },
+      encounter: { diagnosis, doctor, history: visit.chiefComplaint || visit.symptoms || '' }
+    }));
+    popup.document.close();
+    return;
+  }
+  popup.document.write(prescriptionDocument(batch, preview, !preview));
   popup.document.close();
 };
 

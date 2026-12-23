@@ -25780,3 +25780,42 @@ body:has(#view-opd_test[data-opdt-workspace="clinical"]) #patientTimelineModal {
 .record-sheet h6{margin:14px 0 8px;color:#145178}
 
 :is(#view-patients,#view-visit_history,#view-report,#view-triage,#view-opd) table .patient-history-count {font-size:11px}
+
+@media (min-width:900px) {
+  body.opd-quick-open #view-opd_test[data-opdt-workspace="medication"] .opdt-emr-frame {
+    grid-template-columns:minmax(0,1fr) clamp(320px,22vw,440px) !important;
+  }
+}
+#view-opd_test #opdTestMedicationModal #opdTestMedicationDraftTable {
+  table-layout:fixed; width:100%; min-width:1080px;
+  & :is(th,td):nth-child(n) {min-width:0;max-width:none;width:auto;padding-inline:2px}
+  & th:nth-child(1) {width:3%}
+  & th:nth-child(2) {width:17%}
+  & th:nth-child(3) {width:11%}
+  & th:nth-child(4), & th:nth-child(5) {width:7%}
+  & th:nth-child(6) {width:9%}
+  & th:nth-child(7) {width:8%}
+  & th:nth-child(8) {width:18%}
+  & th:nth-child(9) {width:6%}
+  & th:nth-child(10) {width:8%}
+  & th:nth-child(11) {width:6%}
+  & td.rx-drug-name, & td.rx-drug-name strong {white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  & td.rx-drug-name:is(:hover,:focus-within), & td.rx-drug-name:hover strong {white-space:normal;overflow-wrap:anywhere}
+  & .opdt-med-row-actions button {width:24px!important;min-width:0!important;padding-inline:1px!important}
+  & .opdt-med-row-input {width:100%;max-width:100%}
+}
+#view-opd_test .opdt-med-order-heading .rx-print-btn {margin-left:auto;margin-right:6px}
+body.opd-quick-open #view-opd_test[role="dialog"].queue-readonly:has(.rx-saved-view) {
+  width:100%;max-width:none;height:100dvh!important;margin:0;border:0;
+  & .opdt-emr-titlebar {min-height:0;padding:2px 8px}
+  & :is(.opdt-emr-page,.opdt-emr-frame) {width:100%!important;max-width:none!important}
+  & .opdt-emr-body {container-type:size;padding:0!important}
+  & .opdt-emr-body :has(.rx-saved-view) {padding:0!important;margin:0!important;border:0}
+  & #opdTestOrderPanelMedication .rx-saved-view {
+    width:100%;grid-column:1/-1;display:flex;flex-direction:column;
+    height:calc(100cqh - 4px);min-height:260px;
+    & > div {display:flex;justify-content:center;gap:8px;padding:3px}
+    & :is(select,button) {min-width:0;height:32px!important;min-height:0!important;padding-block:2px!important}
+    & iframe {display:block;width:100%;flex:1;min-height:0;border:0}
+  }
+}

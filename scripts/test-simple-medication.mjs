@@ -1,3 +1,4 @@
+import {localRoutes} from '../src/medicationDraftRows.js';
 import {renderOpdDraftTable} from '../src/opdDraftTable.js';
 import assert from 'node:assert/strict';
 import {prepareNativeLines} from '../src/nativePrescriptionSubmit.js';
@@ -20,7 +21,7 @@ console.log('PASS instruction-only medication, catalogue unit, positive quantity
 const source=readFileSync('src/main.js','utf8');
 const nodes=new Map();const document={getElementById(id){if(!nodes.has(id))nodes.set(id,{value:'',querySelector(){return null},focus(){}});return nodes.get(id);},querySelector(){return null;}};
 const window={opdTestMedicationPickerCatalog:[{id:'SYN-D',name:'Synthetic',unitCode:'TAB',source:'pmc'}],opdTestMedicationPickerDraft:[],opdTestState:{locked:false,submitting:false},opdTestMedicationMatchesAllergy(){return false;},opdTestRenderMedicationPickerDraft(){},opdTestHtml:value=>String(value??'')};
-const context=vm.createContext({renderOpdDraftTable,window,document,createCatalogDraft,medicationOptions,durationOptions,masterDataStore:{}});
+const context=vm.createContext({localRoutes,renderOpdDraftTable,window,document,createCatalogDraft,medicationOptions,durationOptions,masterDataStore:{}});
 for(const name of ['opdTestMedicationInstructionText','opdTestSetMedicationEditorValues','opdTestSelectMedicationCatalog','opdTestRenderMedicationPickerDraft']){
  const start=source.indexOf(`window.${name} = `),end=source.indexOf('\n};',start)+3;
  vm.runInContext(source.slice(start,end),context);
