@@ -4948,6 +4948,7 @@ window.executePrint = function (containerId) {
 
         // 5. ຫຼັງຈາກພິມແລ້ວ ຄືນຄ່າທຸກຢ່າງໃຫ້ເປັນປົກກະຕິ
         setTimeout(function () {
+          if (containerId === 'opd-print-area') targetContainer.classList.remove('followup-only');
           targetContainer.classList.remove('print-active');
           targetContainer.style.display = 'none';
           if (appWrapper) appWrapper.style.display = 'block'; // ເປີດລະບົບຄືນ
@@ -12353,9 +12354,43 @@ window.printOPDCard = async function (s, i, overrideVisit = null, preview = null
     // A card printed by triage is a blank follow-up sheet for later clinical notes.
     // Clear every cell explicitly so a previous doctor print cannot leak into it.
     const isTriagePrint = s === 'triage';
-    safeSetText('popd2_follow_symptoms', isTriagePrint ? '' : (v.opdPrintSymptoms || v.symptoms || ''));
-    safeSetText('popd2_follow_treatment', isTriagePrint ? '' : (v.opdPrintTreatment || v.treatment || ''));
-    safeSetText('popd2_follow_notes', isTriagePrint ? '' : (v.opdPrintNotes || v.notes || v.advice || ''));
+    if (s === 'followup') {
+      const fill = (id, rows) => {
+        const cell = target.getElementById('popd2_follow_'+id);
+        cell.replaceChildren();
+        for (const [label, text] of rows) {
+          const row = document.createElement('div');
+          const heading = document.createElement('strong');
+          heading.textContent = label + ': ';
+          row.append(heading, text.trim());
+          cell.append(row);
+        }
+        return cell;
+      };
+      fill('symptoms', v.opdPrintSymptoms);
+      fill('notes', v.opdPrintNotes);
+      const treatmentCell = fill('treatment', v.opdPrintTreatment);
+      if (v.medicationLines.length) {
+        const title = document.createElement('strong');
+        title.textContent = 'ລາຍການຢາ / Medication';
+        treatmentCell.append(title);
+        v.medicationLines.forEach(({name,instructions,total}, index) => {
+          const row = document.createElement('div');
+          row.className = 'follow-med';
+          const drug = document.createElement('strong');
+          drug.textContent = (index+1)+'. '+name;
+          const qty = document.createElement('b');
+          qty.textContent = 'ລວມ: '+(total || '—');
+          row.append(qty, drug);
+          if (instructions) row.append(document.createElement('br'), instructions);
+          treatmentCell.append(row);
+        });
+      }
+    } else {
+      safeSetText('popd2_follow_symptoms', isTriagePrint ? '' : (v.opdPrintSymptoms || v.symptoms || ''));
+      safeSetText('popd2_follow_treatment', isTriagePrint ? '' : (v.opdPrintTreatment || v.treatment || ''));
+      safeSetText('popd2_follow_notes', isTriagePrint ? '' : (v.opdPrintNotes || v.notes || v.advice || ''));
+    }
 
     // Page 2 header assets (logo + red ID + barcode + date) — mirror Page 1.
     const p2logo = target.getElementById('print-opd-p2-logo');
@@ -12368,6 +12403,11 @@ window.printOPDCard = async function (s, i, overrideVisit = null, preview = null
     Swal.close();
     // Open the browser's print preview directly. This avoids creating or
     // downloading an OPD PDF file unless the user explicitly chooses Save as PDF.
+    if (s === 'followup') {
+      if (!page2 || window.opdTestSelectedVisit?.visitId !== v.visitId ||
+          window.opdTestSelectedVisit?.patientId !== v.patientId || !window.can('opd','print')) return;
+    }
+    document.getElementById('opd-print-area').classList.toggle('followup-only', s === 'followup');
     window.executePrint('opd-print-area');
 
   } catch (err) {
@@ -23788,29 +23828,21 @@ window.opdTestPrintOpdCard = async function () {
   }
 
   const value = id => document.getElementById(id)?.value?.trim() || '';
-  const chiefComplaint = value('opdTestCc') || visit.symptoms || '';
-  const history = value('opdTestHpi') || visit.hpi || '';
-  const pastHistory = value('opdTestPhe') || visit.pastHistory || '';
-  const physicalExam = value('opdTestPe') || visit.pe || '';
-  const treatment = value('opdTestPlan') || visit.treatment || '';
-  const advice = value('opdTestAdvice') || visit.advice || '';
-  const doctor = value('opdTestDoctor') || visit.doctor || currentUser?.name || '';
-  const department = document.getElementById('opdTestDeptPicker')?.selectedOptions?.[0]?.textContent?.trim()
-    || visit.department
-    || '';
-  const joinSections = sections => sections
-    .filter(([, content]) => String(content || '').trim())
-    .map(([label, content]) => `${label}: ${String(content).trim()}`)
-    .join('\n\n');
-  const medicationLines = (window.opdTestState.medications || []).map((medication, index) => {
-    const freeText = String(medication.freeText || '').trim();
-    if (medication.isFreeText || freeText) return `${index + 1}. ${freeText || medication.name || ''}`;
-    const instructions = medication.instructions
-      || medication.instr
-      || window.opdTestMedicationInstructionText?.(medication)
-      || '';
-    return `${index + 1}. ${String(medication.name || '').trim()}${instructions ? ` — ${instructions}` : ''}`;
-  }).filter(line => !/^\d+\.\s*$/.test(line));
+  const chiefComplaint = value('opdTestCc');
+  const history = value('opdTestHpi');
+  const pastHistory = value('opdTestPhe');
+  const physicalExam = value('opdTestPe');
+  const treatment = value('opdTestPlan');
+  const advice = value('opdTestAdvice');
+  const doctor = value('opdTestDoctor');
+  const department = value('opdTestDeptPicker') ? document.getElementById('opdTestDeptPicker').selectedOptions[0]?.textContent.trim() : '';
+  const sections = rows => rows.filter(([,text]) => text?.trim());
+  const medicationLines = (window.opdTestState.medications || []).map(medication => {
+    const {name, dosage, quantity} = normalizeMedicationPrintItem(medication);
+    const unit = medication.unit || medication.unitCode || '';
+    const total = unit && /^\d+(?:\.\d+)?$/.test(quantity) ? quantity+' '+unit : quantity;
+    return { name, instructions: dosage || window.opdTestMedicationInstructionText?.(medication) || '', total };
+  });
   const orderLabels = { lab: 'Lab Orders', ultrasound: 'Ultrasound Orders', xray: 'X-Ray Orders' };
   const orderGroups = { lab: [], ultrasound: [], xray: [] };
   (window.opdTestState.orders || []).forEach(order => {
@@ -23823,16 +23855,18 @@ window.opdTestPrintOpdCard = async function () {
     .filter(([, lines]) => lines.length)
     .map(([type, lines]) => `${orderLabels[type]}:\n${lines.join('\n')}`)
     .join('\n\n');
-  const printSymptoms = joinSections([
+  const printSymptoms = sections([
     ['CC', chiefComplaint],
     ['H/O', history],
     ['PHE', pastHistory],
     ['PE', physicalExam]
   ]);
-  const printTreatment = joinSections([
+  const printTreatment = sections([
+    ['Dx', window.opdTestDiagnosisValues().join(', ')],
+    ['ກຸ່ມພະຍາດ', department],
     ['Tx', treatment],
     ['Adv.', advice],
-    ['Medication Orders', medicationLines.join('\n')]
+
   ]);
 
   const printVisit = {
@@ -23843,12 +23877,18 @@ window.opdTestPrintOpdCard = async function () {
     recordedBy: doctor,
     doctor,
     department,
+    medicationLines,
     opdPrintSymptoms: printSymptoms,
     opdPrintTreatment: printTreatment,
-    opdPrintNotes: orderedInvestigations
+    opdPrintNotes: sections([
+      ['ສັ່ງກວດ', orderedInvestigations],
+      ['ຜົນສະຫຼຸບ', value('opdTestDischargeStatus')],
+      ['ນັດໝາຍ', value('opdTestFollowUp')],
+      ['ແພດ', doctor]
+    ])
   };
 
-  await window.printOPDCard('opd', -1, printVisit);
+  await window.printOPDCard('followup', -1, printVisit);
 };
 
 window.opdTestSelectedDoctor = function () {
@@ -26822,6 +26862,8 @@ window.opdTestRefreshSimple = function () {
   root.querySelectorAll('input, textarea, select').forEach(control => { control.disabled = state.locked || state.submitting; });
   root.querySelectorAll('[data-emr-action]').forEach(button => { button.disabled = state.locked || state.submitting; });
   const continueButton = document.getElementById('opdContinueOrders');
+  document.getElementById('opdFollowPrint')?.style.setProperty('display',
+    window.can('opd','print') && !state.submitting ? 'inline-flex' : 'none', 'important');
   const allowOrders = canContinueOpdOrders();
   const reviewing = Boolean(quickOrderOrigin?.review);
   if (reviewing) root.querySelectorAll('#opdEncounterOrders [data-service]').forEach(button => { button.disabled = false; });

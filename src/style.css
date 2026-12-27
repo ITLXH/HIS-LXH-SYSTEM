@@ -25832,3 +25832,23 @@ dialog.order-form-dialog[open] {display:flex;flex-direction:column;width:100vw;h
 body.opd-quick-open #view-opd_test[role="dialog"].queue-readonly #opdTestOrderPanelMedication:has(> .rx-saved-view) > :not(.rx-saved-view) {
   display:none!important;
 }
+
+#opd-print-area.opdref.followup-only > .opd-page-one {display:none!important}
+#opd-print-area.opdref.followup-only :is(.opd-page-two,.opdref-sheet-page2) {
+  height:auto!important;max-height:none!important;overflow:visible!important;
+  break-before:auto!important;break-inside:auto!important;
+}
+#opd-print-area.opdref.followup-only .opdref-followlog-body td {height:158mm!important;padding:2mm!important}
+#opd-print-area.opdref.followup-only .opdref-followlog-body {break-inside:auto!important}
+#opd-print-area.opdref.followup-only {
+  & .opdref-col-fl-symptom {width:36%!important}
+  & .opdref-col-fl-treat {width:44%!important}
+  & .opdref-col-fl-note {width:20%!important}
+  & .opdref-followlog-body td:is(#popd2_follow_symptoms,#popd2_follow_treatment,#popd2_follow_notes) {
+    font-size:11.5pt!important;line-height:1.32!important;
+  }
+  & .opdref-followlog-body td > div {margin-bottom:1.6mm;break-inside:avoid}
+  & .opdref-followlog-body strong {font-weight:700!important}
+  & .follow-med {border-top:1px solid #999;padding-top:1mm;display:flow-root}
+  & .follow-med b {float:right;margin-left:1mm;font-size:10.5pt}
+}
