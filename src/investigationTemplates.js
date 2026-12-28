@@ -82,7 +82,7 @@ export function renderInvestigationSheet(template, pageNumber, options = {}) {
   // last active occurrence together with the remaining ultrasound choices.
   const ultrasoundRows = new Map();
   const choiceKey = item => JSON.stringify([item.number, item.name]);
-  if (options.interactive) {
+  if (options.interactive || options.type === 'ultrasound') {
     for (const row of rows) {
       if (row.type === 'ultrasound' && row.enabled !== false && row.number) {
         ultrasoundRows.set(choiceKey(row), row);

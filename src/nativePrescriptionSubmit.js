@@ -62,7 +62,7 @@ export function installNativePrescriptionSubmit({getClient,getContext,getBatches
    getState().persistedRevision=result.revision;
    const ids=new Set(lines.map(l=>l.prescriptionItemId));
    getState().medications=getState().medications.map(l=>ids.has(l.prescriptionItemId)?{...l,status:'sent_to_pharmacy',pharmacyStatus:'sent_to_pharmacy'}:l);
-   message='ບັນທຶກ ແລະ ສົ່ງຫ້ອງຢາແລ້ວ; ການກວດອື່ນຍັງບໍ່ຈົບ.';onSaved?.();
+   message='ບັນທຶກ ແລະ ສົ່ງຫ້ອງຢາແລ້ວ; ການກວດອື່ນຍັງບໍ່ຈົບ.';await onSaved?.(ctx,result.revision,batch);
   }catch(error){if(identity()===key){
    const invalidFields=formatNativeLineError(error);const detail=invalidFields?`${invalidFields} ກົດແກ້ໄຂຊຸດຢາກ່ອນສົ່ງ.`:'';
    message=['CATALOGUE_CHANGED','CATALOGUE_STALE','CATALOG_REQUIRED'].includes(error.message)?'ລາຍການຢາ PMC ປ່ຽນ ຫຼື ໝົດອາຍຸ. ເປີດຊຸດຢາ ແລະ ເລືອກຢາໃໝ່ຈາກ PMC ກ່ອນສົ່ງ.':error.message==='CATALOGUE_UNAVAILABLE'?'ກວດລາຍການຢາ PMC ບໍ່ສຳເລັດ. ຍັງບໍ່ໄດ້ສົ່ງ; ລອງໃໝ່.':error.message==='SUBMISSION_DISABLED'?'ຍັງບໍ່ເປີດສົ່ງຢາໃນ server; ຕິດຕໍ່ IT.':error.message==='INVALID_LINE'?detail||'ກວດລາຍການຢາ, ຈຳນວນ, Dose, Route, Frequency, Duration ແລະ ວິທີໃຊ້ໃຫ້ຄົບ.':'ຍັງຢືນຢັນການສົ່ງບໍ່ໄດ້; ກວດສະຖານະກ່ອນ, ຢ່າສ້າງຊຸດຢາຊ້ຳ.';

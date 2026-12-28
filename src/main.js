@@ -1,3 +1,4 @@
+import {attachOrderPdf} from './departmentOrderPdf.js'
 import {createRequestFormPdf} from './requestFormPdf.js';
 import rxLetterhead from './rx-letterhead.png?inline';
 import rxFooter from './rx-footer.png?inline';
@@ -24290,6 +24291,9 @@ window.opdTestPersistVisit = async function () {
       'OPD'
     );
   }
+  if (persistenceMode==='enhanced' && persistence.medications.length) {
+    await deliverOrderAttachment({visitId:persistence.visitId,patientId:persistence.patientId,type:'medication',revision:persistence.revision})
+  }
   return persistence;
 };
 
@@ -25687,12 +25691,12 @@ window.opdTestViewMedicationBatch = function (index) {
   });
 };
 
-function prescriptionDocument(batch, preview, autoPrint) {
+function prescriptionDocument(batch, preview, autoPrint, saved = null) {
   const type = "medication";
-  const visit = window.opdTestSelectedVisit || {};
-  const diagnosis = window.opdTestDiagnosisValues?.().join(', ') || visit.diagnosis || '';
-  const doctor = document.getElementById('opdTestDoctor')?.value?.trim() || visit.doctor || currentUser?.name || '';
-  const recommendation = document.getElementById('opdTestAdvice')?.value?.trim() || visit.advice || '';
+  const visit = saved || window.opdTestSelectedVisit || {};
+  const diagnosis = saved ? saved.diagnosis : window.opdTestDiagnosisValues?.().join(', ') || visit.diagnosis || '';
+  const doctor = saved ? saved.doctor : document.getElementById('opdTestDoctor')?.value?.trim() || visit.doctor || currentUser?.name || '';
+  const recommendation = saved ? saved.advice : document.getElementById('opdTestAdvice')?.value?.trim() || visit.advice || '';
   const orderNo = batch.key || batch.entries[0]?.item?.orderBatchId || batch.entries[0]?.item?.prescriptionBatchId || '';
   const orderedAt = batch.prescribedAt;
   const items = batch.entries.map(({ item }) => {
@@ -25712,7 +25716,7 @@ function prescriptionDocument(batch, preview, autoPrint) {
     patient: {
       id: visit.patientId || document.getElementById('opdTestPatientId')?.textContent?.trim() || '',
       title: visit.title || visit.patientTitle || visit.prefix || visit.prefixName || visit.Title || visit.Title_Name || '',
-      name: visit.patientName || document.getElementById('opdTestPatientName')?.textContent?.trim() || '',
+      name: visit.patientName || (saved ? '' : document.getElementById('opdTestPatientName')?.textContent?.trim() || ''),
       dob: visit.dob || visit.dateOfBirth || '',
       age: visit.ageText || (visit.age ? `${visit.age} ປີ` : ''),
       gender: visit.gender || '',
@@ -25767,10 +25771,10 @@ window.opdTestPrintOrderBatch = function (requestedType, index, draftPreview = f
   popup.document.close();
 };
 
-function investigationDocument(type, batch, embedded = false) {
-  const visit = window.opdTestSelectedVisit || {};
-  const diagnosis = window.opdTestDiagnosisValues?.().join(', ') || visit.diagnosis || '';
-  const doctor = document.getElementById('opdTestDoctor')?.value?.trim() || visit.doctor || '';
+function investigationDocument(type, batch, embedded = false, saved = null) {
+  const visit = saved || window.opdTestSelectedVisit || {};
+  const diagnosis = saved ? saved.diagnosis : window.opdTestDiagnosisValues?.().join(', ') || visit.diagnosis || '';
+  const doctor = saved ? saved.doctor : document.getElementById('opdTestDoctor')?.value?.trim() || visit.doctor || '';
   const orderedAt = batch.orderedAt;
   const items = batch.entries.map(({ item }) => {
 
@@ -25787,7 +25791,7 @@ function investigationDocument(type, batch, embedded = false) {
   return buildInvestigationPreviewDocument({ embedded, type, template, items, draft:batch.draft, orderedAt,
     patient: { id: visit.patientId || document.getElementById('opdTestPatientId')?.textContent?.trim() || '',
       title: visit.title || visit.patientTitle || visit.Title || '',
-      name: visit.patientName || document.getElementById('opdTestPatientName')?.textContent?.trim() || '',
+      name: visit.patientName || (saved ? '' : document.getElementById('opdTestPatientName')?.textContent?.trim() || ''),
       phone: visit.phone || visit.phoneNumber || '' },
     encounter: { diagnosis, doctor, history: visit.chiefComplaint || visit.symptoms || '' }
   });
@@ -26536,6 +26540,7 @@ window.opdTestOpenLabPicker = async function (requestedType = 'lab', options = {
         orderNo: `${orderBatchId}-${index+1}`,
         orderedBy: requestUser?.id || '',
         orderedByName: requestUser?.name || '',
+        attachDoctorPdf: true,
         historySaved: true,
         historyOnly: true,
         scheduledAt: orderedAt,
@@ -26560,6 +26565,12 @@ window.opdTestOpenLabPicker = async function (requestedType = 'lab', options = {
         if(requestVisit!==window.opdTestSelectedVisit || requestUser!==currentUser)return;
         state.orders=appendOrderHistory(history,state.orders.map((row,index)=>window.opdTestNormalizeLabOrder(row,index)));
         requestVisit.labOrdersStr=JSON.stringify(history);
+        for(const type of new Set(newOrders.map(item=>item.investigationType))) {
+          if(requestVisit!==window.opdTestSelectedVisit || requestUser!==currentUser)return
+          await deliverOrderAttachment({visitId:requestVisit.visitId || requestVisit.rowIdx,
+            patientId:requestVisit.patientId,type,batch:orderBatchId})
+        }
+        if(requestVisit!==window.opdTestSelectedVisit || requestUser!==currentUser)return;
       } catch(error) {
         window.emrLabPickerConfirmed=false;
         window.opdTestSimpleAlert('ບັນທຶກບໍ່ສຳເລັດ',error.message || 'ກະລຸນາລອງໃໝ່','error');
@@ -27107,10 +27118,41 @@ window.opdNativePrescriptionSubmit = installNativePrescriptionSubmit({
  getState: () => window.opdTestState,
  isAllowed: () => !window.opdTestState.locked && ['doctor','admin'].includes(String(currentUser?.role || currentUser?.Role || '').toLowerCase()) && window.can('opd','edit'),
  confirmSend: async text => (await window.Swal.fire({icon:'question',title:'ສົ່ງລາຍການຢາໄປ PMC',text,showCancelButton:true,confirmButtonText:'ສົ່ງໄປ PMC',cancelButtonText:'ກັບໄປກວດ'})).isConfirmed,
- onSaved: () => { window.opdTestSaveDraft(); window.opdTestRefreshSimple(); }
+ onSaved: async (ctx, revision, batch) => {
+   window.opdTestSaveDraft(); window.opdTestRefreshSimple();
+   await deliverOrderAttachment({patientId:ctx.patientId,visitId:ctx.visitId,type:'medication',revision,times:new Map([[batch.key,batch.prescribedAt]])})
+ }
 });
 window.opdNativePrescriptionSubmit.render();
 
 function patientBirthLabel(value) {
   return value ? String(value).replace(/^(\d{4})-(\d{2})-(\d{2})(?:T.*)?$/, '$3/$2/$1') : '—';
+}
+
+async function deliverOrderAttachment(q) {
+  const issuer=currentUser
+  const authorized=()=>issuer && currentUser===issuer && window.can('opd','edit') && window.canUserAccessView('opd_test',issuer.permissions)
+  try {
+    if(!authorized()) throw Error()
+    const fields = q.type==='medication' ? 'Prescription_JSON,Advice,EMR_Revision' : 'Lab_Orders_JSON,Symptoms'
+    const {data,error}=await supabaseClient.from(dbTable('Visits'))
+      .select('Patient_ID,Visit_ID,Patient_Name,Doctor_Name,Diagnosis,'+fields)
+      .eq('Patient_ID',q.patientId).eq('Visit_ID',q.visitId).single()
+    if(error || !data?.Patient_Name) throw Error('Order unavailable')
+    await attachOrderPdf(data,q,renderAttachedOrder,async payload=>{
+      if(!authorized()) throw Error()
+      const result=await supabaseClient.rpc('his_attach_order_pdf',payload)
+      if(result.error || result.data!==true) throw Error()
+    })
+  } catch {
+    window.alert('ບັນທຶກໃບສັ່ງແລ້ວ ແຕ່ສົ່ງ PDF ບໍ່ສຳເລັດ. ຢ່າສັ່ງຊ້ຳ. ກະລຸນາແຈ້ງພະແນກປາຍທາງ.')
+  }
+}
+function renderAttachedOrder(type,batch,row) {
+    const doctors = new Set(batch.entries.map(({item}) =>
+      (type==='medication' ? item.prescribedBy : item.orderedByName || item.orderedBy) || row.Doctor_Name).filter(Boolean))
+    const visit={patientId:row.Patient_ID,patientName:row.Patient_Name,doctor:[...doctors].join(', '),
+      diagnosis:row.Diagnosis||'',advice:row.Advice||'',symptoms:row.Symptoms||''}
+    return type==='medication' ? prescriptionDocument(batch,false,false,visit)
+      : investigationDocument(type,batch,true,visit)
 }
