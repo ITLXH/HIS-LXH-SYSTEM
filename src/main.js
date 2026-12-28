@@ -1,4 +1,4 @@
-import {attachOrderPdf} from './departmentOrderPdf.js'
+import {attachOrderPdf,orderPdf} from './departmentOrderPdf.js'
 import {createRequestFormPdf} from './requestFormPdf.js';
 import rxLetterhead from './rx-letterhead.png?inline';
 import rxFooter from './rx-footer.png?inline';
@@ -10998,7 +10998,9 @@ function showQueueDocument() {
       const button = document.createElement('button');
       button.type = 'button';
       button.className = 'btn emr-his-btn-primary order-form-open';
-      button.textContent = window.can('opd','print') ? 'ເບິ່ງ / ພິມໃບສັ່ງກວດ' : 'ເບິ່ງໃບສັ່ງກວດ';
+      button.title = 'ເບິ່ງໃບສັ່ງກວດ';
+      button.setAttribute('aria-label',button.title);
+      button.innerHTML = '<i class="fas fa-eye" aria-hidden="true"></i>';
       button.onclick = () => showInvestigationForms(origin);
       heading.append(button);
     }
@@ -11039,6 +11041,30 @@ function showQueueDocument() {
     }
   };
   document.addEventListener('keydown', origin.keys);
+}
+
+function orderDownloadButton(makePdf, valid) {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.title = 'ດາວໂຫຼດ PDF';
+  button.setAttribute('aria-label',button.title);
+  button.className = 'btn emr-his-btn-primary';
+  button.innerHTML = '<i class="fas fa-download" aria-hidden="true"></i>';
+  button.onclick = async () => {
+    if (!valid() || !window.can('opd','print')) return;
+    button.disabled = true;
+    try {
+      const pdf = await makePdf();
+      if (!button.isConnected || !valid() || !window.can('opd','print')) return;
+      const link = document.createElement('a');
+      link.href = URL.createObjectURL(pdf);
+      link.download = 'doctor-order.pdf';
+      document.body.append(link);
+      try { link.click(); } finally { link.remove(); setTimeout(()=>URL.revokeObjectURL(link.href),60000); }
+    } catch { window.alert('ດາວໂຫຼດ PDF ບໍ່ສຳເລັດ'); }
+    finally { button.disabled = false; }
+  };
+  return button;
 }
 
 function showInvestigationForms(origin) {
@@ -11085,6 +11111,7 @@ function showInvestigationForms(origin) {
   document.body.append(dialog);
   dialog.showModal();
   select.onchange = () => {
+    dialog.querySelector('.order-download')?.remove();
     print.disabled = true;
     status.textContent = '';
     dialog.querySelector('iframe')?.remove();
@@ -11106,6 +11133,11 @@ function showInvestigationForms(origin) {
           while ((field.scrollWidth>field.clientWidth || field.scrollHeight>field.clientHeight) && size>8) field.style.fontSize=(size-=0.5)+'px';
         });
         print.disabled = false;
+        if (window.can('opd','print')) {
+          const download = orderDownloadButton(()=>createRequestFormPdf(doc),()=>current() && frame.isConnected);
+          download.classList.add('order-download');
+          print.after(download);
+        }
       } catch { if (frame.isConnected) status.textContent='ໂຫຼດແບບຟອມບໍ່ສຳເລັດ'; }
     };
     frame.srcdoc = html;
@@ -11158,7 +11190,9 @@ function showPrescriptionView(origin) {
       }
       window.opdTestPrintOrderBatch('medication',batch.entries[0].index);
     };
-    toolbar.append(print);
+    const download = orderDownloadButton(()=>orderPdf([frame.srcdoc]),
+      ()=>origin === quickOrderOrigin && frame.isConnected);
+    toolbar.append(print,download);
   }
   view.append(toolbar,frame);
   origin.rxView = view;
