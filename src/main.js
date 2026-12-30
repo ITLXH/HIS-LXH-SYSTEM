@@ -7568,6 +7568,17 @@ window.editPatient = async function (id) {
   $('#patientModal').modal('show');
 };
 
+$(document).on('change', '#patientForm select[name="p_title"]', function () {
+  const { p_action, p_gender } = this.form.elements;
+  const title = this.value.trim();
+  if (p_action.value !== 'new' || !title) return;
+
+  const male = /^(ເດັກຊາຍ|Mr\.?|ທ່ານ|ຄູບາ|ຈົວ|ພະອາຈານ)$/i.test(title);
+  const values = male ? ['ຊາຍ', 'ເພດຊາຍ', 'male', 'm'] : ['ຍິງ', 'ເພດຍິງ', 'female', 'f'];
+  const match = Array.from(p_gender.options).find(o => values.includes(o.value.trim().toLowerCase()));
+  if (match) p_gender.value = match.value;
+});
+
 window.submitPatientForm = async function (e) {
   if (e) e.preventDefault();
   Swal.fire({ title: 'ກຳລັງບັນທຶກ...', didOpen: () => Swal.showLoading() });

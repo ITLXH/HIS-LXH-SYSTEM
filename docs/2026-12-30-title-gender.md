@@ -1,0 +1,3 @@
+# 2026-12-30 Patient registration
+Requested automatic gender by title and focused production release. New registrations default to male for ເດັກຊາຍ, Mr (including Mr.), ທ່ານ, ຄູບາ, ຈົວ and ພະອາຈານ, female for other nonempty titles. Blank and edit mode preserve gender. Staff can override manually.
+Local check: node scripts/test-patient-title-gender.mjs passed. npm run build -- --outDir tmp/check2 passed after npm ci. Both before and after the patch, test:registration-ui expects pageLength 10 and test-patient-dropdown-options.mjs lacks defaultMedicationOptions. No live patient writes or authenticated UI testing. Release via origin/main.
