@@ -2705,7 +2705,8 @@ window.isOpdTestLabOrderFormMode = function () {
     || Boolean(document.querySelector('#view-opd_test:not([style*="display: none"])'));
 };
 
-installInvestigationTemplates({
+window.hisTemplateSync = installInvestigationTemplates({
+  client: supabaseClient,
   canEdit: () => typeof window.can === 'function' && window.can('settings', 'edit'),
   onChange: () => {
     window.emrLabOrderFormReferences = window.getInvestigationCatalog().map((row, index) => ({
@@ -3842,6 +3843,7 @@ window.doLogin = async function () {
       .eq('Auth_User_ID', authData.user.id);
     window.saveAuthSession();
     window.syncCurrentUserToMasterData(currentUser);
+    await window.hisTemplateSync?.start();
 
     // 6. Show success message
     Swal.fire({
@@ -4307,6 +4309,7 @@ window.saveAuthSession = function (options = {}) {
 };
 
 window.clearAuthSession = function () {
+  window.hisTemplateSync?.stop();
   window.clinicalLoadedRanges = {};
   currentReportData = [];
   currentVisitHistoryData = [];
@@ -4371,6 +4374,7 @@ window.restoreAuthSession = async function () {
     // A page refresh must never extend a 12-hour application session.
     window.saveAuthSession({ expiresAt: storedValidation.expiresAt });
     window.syncCurrentUserToMasterData(currentUser);
+    await window.hisTemplateSync?.start();
     return true;
   } catch (err) {
     console.warn('Restore login session failed:', err);

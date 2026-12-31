@@ -318,8 +318,8 @@ export function buildInvestigationPreviewDocument({ embedded = false, type, temp
   </script></body></html>`;
 }
 
-export function installInvestigationTemplates({ onChange = () => {}, canEdit = () => false } = {}) {
-  let templates = loadInvestigationTemplates();
+export function installInvestigationTemplates({ client = null, onChange = () => {}, canEdit = () => false } = {}) {
+  let templates = client ? defaultInvestigationTemplates() : loadInvestigationTemplates();
   let draft = clone(templates), activeId = templates[0].id, pageNumber = 1, selectedId = '', search = '';
   const active = () => draft.find(t => t.id === activeId) || draft[0];
   window.getInvestigationTemplates = () => clone(templates);
@@ -388,6 +388,107 @@ export function installInvestigationTemplates({ onChange = () => {}, canEdit = (
     if(warning) warning.hidden = !label || (label.scrollHeight<=label.clientHeight+1 && label.scrollWidth<=label.clientWidth+1);
     return target;
   };
+  // A draft keeps its base revision until the editor discards or saves it.
+  let revision=null, base=null, epoch=0, timer, reading=false, saving=false, offline=false;
+  const dirty=()=>JSON.stringify(templates)!==JSON.stringify(draft);
+  const status=()=>!client ? (dirty()?'ຍັງບໍ່ໄດ້ບັນທຶກ':'ບັນທຶກໃນເຄື່ອງນີ້') :
+    saving?'ກຳລັງບັນທຶກ…':offline?'ຕິດຕໍ່ Supabase ບໍ່ໄດ້':
+    revision===null?'ກຳລັງໂຫຼດ…':base!==revision?'ມີສະບັບໃໝ່ · ກົດຍົກເລີກເພື່ອໂຫຼດ':
+    dirty()?'ຍັງບໍ່ໄດ້ບັນທຶກ':revision?'ແບບກາງ · v'+revision:'ແບບເລີ່ມຕົ້ນ';
+  const showStatus=()=>{
+    const label=host()?.querySelector('.it-state');
+    if(label) label.textContent=status();
+  };
+  function refreshDraft(){
+    draft=clone(templates);
+    base=revision;
+    if(!draft.some(t=>t.id===activeId)) activeId=draft[0].id;
+    pageNumber=Math.min(pageNumber,active().pages.length);
+    if(selectedRow()?.page!==pageNumber) selectedId='';
+    if(host()?.querySelector('.it-studio')) render();
+  }
+  async function sync(){
+    if(!client || !timer || reading || saving || (document.hidden && revision!==null)) return;
+    const session=epoch;
+    reading=true;
+    try {
+      const request=client.rpc('his_read_investigation_templates',{known_revision:revision??-1});
+      const {data,error}=await (request.abortSignal && AbortSignal.timeout
+        ? request.abortSignal(AbortSignal.timeout(8000)) : request);
+      if(session!==epoch || saving) return;
+      if(error || !Number.isInteger(data?.revision)) throw new Error('read');
+      if(data.revision>(revision??-1)){
+        const editing=dirty() || host()?.querySelector('.it-quick');
+        const next=data.revision===0?defaultInvestigationTemplates():validateInvestigationTemplates(data.templates);
+        templates=clone(next);
+        revision=data.revision;
+        if(!editing) refreshDraft();
+        onChange();
+      }
+      offline=false;
+    }catch{
+      if(session===epoch) {
+        if(!offline && revision===null) window.Swal?.fire({icon:'warning',title:'ໂຫຼດແບບໃບສັ່ງກາງບໍ່ສຳເລັດ',text:'ກຳລັງໃຊ້ແບບເລີ່ມຕົ້ນຊົ່ວຄາວ'});
+        offline=true;
+      }
+    }finally{
+      if(session===epoch){reading=false;showStatus();}
+    }
+  }
+  function stop(){
+    if(!client || !timer) return;
+    epoch++;
+    clearInterval(timer);
+    timer=null;
+    document.removeEventListener('visibilitychange',sync);
+    window.removeEventListener('online',sync);
+    window.removeEventListener('focus',sync);
+    revision=base=null;
+    reading=saving=offline=false;
+    templates=defaultInvestigationTemplates();
+    draft=clone(templates);
+    activeId=draft[0].id;selectedId=search=placing='';pageNumber=1;moving=false;
+    host()?.replaceChildren();
+    onChange();
+  }
+  function start(){
+    if(!client) return;
+    if(timer) return sync();
+    timer=setInterval(sync,30000);
+    document.addEventListener('visibilitychange',sync);
+    window.addEventListener('online',sync);
+    window.addEventListener('focus',sync);
+    return sync();
+  }
+  async function publish(){
+    if(saving || !editable()) return;
+    if(revision===null){window.alert('ລໍຖ້າໂຫຼດແບບກາງກ່ອນບັນທຶກ');return sync();}
+    const conflict='ມີການແກ້ໄຂຈາກເຄື່ອງອື່ນ. Export ສຳຮອງວຽກໄວ້ ແລ້ວກົດຍົກເລີກເພື່ອໂຫຼດສະບັບໃໝ່';
+    if(base!==revision) return window.alert(conflict);
+    let forms;
+    try{forms=clone(validateInvestigationTemplates(draft));}catch(e){return window.alert(e.message);}
+    if(!window.confirm('ບັນທຶກແບບໃບສັ່ງກວດໃຫ້ທຸກເຄື່ອງໃນໂຮງໝໍໃຊ້ຮ່ວມກັນ?')) return;
+    const session=epoch;
+    saving=true;showStatus();
+    try{
+      const {data,error}=await client.rpc('his_save_investigation_templates',{expected_revision:base,forms});
+      if(session!==epoch) return;
+      if(error || data!==base+1) throw error || new Error('save');
+      templates=forms;
+      revision=base=data;
+      offline=false;
+    }catch(error){
+      if(session!==epoch) return;
+      window.alert(error.code==='PT409'?conflict:'ບັນທຶກ Supabase ບໍ່ສຳເລັດ · ກະລຸນາກວດສິດ ແລະ ການເຊື່ອມຕໍ່');
+      if(error.code==='PT409') {saving=false;await sync();}
+      return;
+    }finally{
+      if(session===epoch){saving=false;showStatus();}
+    }
+    window.logAction?.('Update','Investigation templates v'+revision,'Settings');
+    onChange();
+    window.alert('ບັນທຶກແບບກາງໃນ Supabase ແລ້ວ');
+  }
   const render = (reveal = false) => {
     if (!host()) return;
     if (placing==='addItem') placing='';
@@ -480,10 +581,10 @@ export function installInvestigationTemplates({ onChange = () => {}, canEdit = (
           <div class="mb-3">ໃຊ້ແບບນີ້ສຳລັບ: ${['lab','ultrasound','xray'].map(type=>`<label class="me-2"><input type="checkbox" ${template.preferredFor?.includes(type)?'checked':''} onchange="window.itEditorAction('prefer','${type}')"> ${type}</label>`).join('')}</div>
           <label class="form-label">ປ່ຽນຮູບໜ້າໃບສັ່ງ (PNG/JPG)</label><input class="form-control mb-3" type="file" accept="image/png,image/jpeg,image/webp" onchange="window.itEditorImage(this.files[0])">
           <div class="it-tools"><button class="btn btn-outline-primary" onclick="window.itEditorAction('addPage')">+ ໜ້າ</button><button class="btn btn-outline-danger" onclick="window.itEditorAction('deletePage')">− ໜ້າ</button></div>
-          <div class="it-tools"><button class="btn btn-outline-secondary" onclick="window.itEditorAction('export')">Export</button><label class="btn btn-outline-secondary mb-0">Import<input hidden type="file" accept="application/json" onchange="window.itEditorImport(this.files[0])"></label></div>
+          <div class="it-tools"><button class="btn btn-outline-secondary" onclick="window.itEditorAction('export')">Export</button>${client?`<button class="btn btn-outline-secondary" onclick="window.itEditorAction('legacy')">ເປີດແບບເກົ່າໃນເຄື່ອງນີ້</button>`:''}<label class="btn btn-outline-secondary mb-0">Import<input hidden type="file" accept="application/json" onchange="window.itEditorImport(this.files[0])"></label></div>
           <div class="it-tools"><button class="btn btn-outline-primary" onclick="window.itEditorAction('copy')">ເພີ່ມແບບ</button><button class="btn btn-outline-danger" onclick="window.itEditorAction('deleteTemplate')">ລຶບແບບ</button><button class="btn btn-outline-secondary" onclick="window.itEditorAction('reset')">ຄືນຄ່າເດີມ</button></div>
         </div></details>
-        <span class="it-state" role="status">${JSON.stringify(templates)===JSON.stringify(draft)?'ບັນທຶກໃນເຄື່ອງນີ້':'ຍັງບໍ່ໄດ້ບັນທຶກ'}</span>
+        <span class="it-state" role="status" style="display:inline">${status()}</span>
         <button class="btn btn-outline-primary" onclick="window.itEditorAction('preview')">Preview ແບບໃບສັ່ງ</button> <button class="btn btn-outline-secondary" onclick="window.itEditorAction('discard')">ຍົກເລີກ</button> <button class="btn btn-primary" onclick="window.itEditorAction('save')">ບັນທຶກ</button>
       </div>
       <div class="it-editor-grid">
@@ -537,7 +638,7 @@ export function installInvestigationTemplates({ onChange = () => {}, canEdit = (
     row[key] = ['name','label','type','key','fontFamily'].includes(key) ? value : Number(value);
     const preview = host()?.querySelector('.it-editor-preview');
     if (!preview) return;
-    host().querySelector('.it-state').textContent='ຍັງບໍ່ໄດ້ບັນທຶກ';
+    showStatus();
     preview.innerHTML = editorSheet(active());
     highlight();
     const button = host().querySelector('.it-editor-list .active');
@@ -714,9 +815,21 @@ export function installInvestigationTemplates({ onChange = () => {}, canEdit = (
   window.itEditorAction = (action,value) => {
     if (!editable()) return;
     const template = active();
-    if (placing==='addItem' && action!=='search') placing='';
+    if (saving) return;
+    if (placing==='addItem' && action!=='search' && !['save','preview','export'].includes(action)) placing='';
     if (['save','preview','export'].includes(action) && host()?.querySelector('.it-quick')) {
       window.alert('ກະລຸນາຢືນຢັນການແກ້ໄຂ ຫຼື ວາງກ່ອງໃໝ່ກ່ອນ');
+      return;
+    }
+    if(action==='legacy' && client){
+      try {
+        const raw=localStorage.getItem(STORAGE_KEY);
+        if(!raw) return window.alert('ບໍ່ພົບແບບເກົ່າໃນເຄື່ອງນີ້');
+        if(!window.confirm('ເປີດແບບເກົ່າແທນຮ່າງນີ້? ແບບກາງຈະປ່ຽນເມື່ອກົດບັນທຶກ')) return;
+        draft=clone(validateInvestigationTemplates(JSON.parse(raw)));
+        activeId=draft[0].id;pageNumber=1;selectedId=search='';
+        render(true);
+      }catch{window.alert('ໂຫຼດແບບເກົ່າບໍ່ສຳເລັດ');}
       return;
     }
     if (action==='place' && value==='addItem') {
@@ -735,7 +848,7 @@ export function installInvestigationTemplates({ onChange = () => {}, canEdit = (
     if (action==='select') selectedId=value;
     if (action==='title') {
       template.title=value;
-      host().querySelector('.it-state').textContent='ຍັງບໍ່ໄດ້ບັນທຶກ';
+      showStatus();
       host().querySelector('select').selectedOptions[0].textContent=value;
       return;
     }
@@ -774,15 +887,16 @@ export function installInvestigationTemplates({ onChange = () => {}, canEdit = (
       search='';
     }
     if(action==='discard' && JSON.stringify(draft)!==JSON.stringify(templates) && !window.confirm('ຍົກເລີກທຸກການແກ້ໄຂທີ່ຍັງບໍ່ບັນທຶກ?')) return;
-    if(action==='discard') {draft=clone(templates);activeId=draft[0].id;pageNumber=1;selectedId='';}
+    if(action==='discard') {base=revision;draft=clone(templates);activeId=draft[0].id;pageNumber=1;selectedId='';}
     if(action==='reset' && window.confirm('ຄືນຄ່າແບບຕົ້ນສະບັບທັງໝົດ?')) {draft=defaultInvestigationTemplates();activeId=draft[0].id;pageNumber=1;selectedId='';}
+    if(action==='save' && client) return publish();
     if(action==='save') {try {saveInvestigationTemplates(draft);templates=clone(draft);onChange();window.alert('ບັນທຶກໃນ local ແລ້ວ');} catch(error){window.alert(error.message);} }
     if(action==='preview') {const popup=window.open('','_blank');if(popup){popup.document.write(buildInvestigationPreviewDocument({type:template.id==='lab'?'lab':'ultrasound',template}));popup.document.close();}}
     if(action==='export') {const url=URL.createObjectURL(new Blob([JSON.stringify(draft,null,2)],{type:'application/json'}));const link=document.createElement('a');link.href=url;link.download='investigation-templates.json';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
     render(['deleteRow','select','addItem','addField','page','template','discard','reset'].includes(action));
   };
-  window.renderInvestigationTemplateEditor = () => render(true);
-  return { getTemplates:()=>clone(templates) };
+  window.renderInvestigationTemplateEditor = () => {render(true); if(client) sync();};
+  return { start, stop, sync, getTemplates:()=>clone(templates) };
 }
 
 export function bindOtherUS(root, add) {
