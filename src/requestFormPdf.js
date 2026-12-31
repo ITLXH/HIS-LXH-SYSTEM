@@ -10,9 +10,34 @@ export async function createRequestFormPdf(doc) {
     const ctx = canvas.getContext('2d');
     ctx.drawImage(image,0,0,canvas.width,canvas.height);
     const bounds = sheet.getBoundingClientRect(), scale = canvas.width / bounds.width;
-    for (const element of sheet.querySelectorAll('.it-row[style*="background:white"], .it-replacement, .it-check, .it-field')) {
+    for (const element of sheet.querySelectorAll('.it-row[style*="background:white"], .it-flow-title, .it-print-crop, .it-replacement, .it-empty-box, .it-check, .it-field')) {
       const rect = element.getBoundingClientRect(), style = doc.defaultView.getComputedStyle(element);
       const x = (rect.left-bounds.left)*scale, y = (rect.top-bounds.top)*scale;
+      if (element.classList.contains('it-print-crop')) {
+        const [sx,sy,sw,sh]=element.dataset.crop.split(',').map(Number);
+        ctx.drawImage(image,sx*canvas.width,sy*canvas.height,sw*canvas.width,sh*canvas.height,
+          x,y,rect.width*scale,rect.height*scale);
+        continue;
+      }
+      if (element.classList.contains('it-flow-title')) {
+        ctx.save();
+        ctx.fillStyle=style.backgroundColor;
+        ctx.fillRect(x,y,rect.width*scale,rect.height*scale);
+        ctx.fillStyle='#161616';
+        ctx.font=`${parseFloat(style.fontSize)*scale}px ${style.fontFamily}`;
+        ctx.textAlign='center';
+        ctx.textBaseline='middle';
+        ctx.fillText(element.textContent,x+rect.width*scale/2,y+rect.height*scale/2,rect.width*scale);
+        ctx.restore();
+        continue;
+      }
+      if (element.classList.contains('it-empty-box')) {
+        ctx.save();
+        ctx.lineWidth=canvas.width*.0009;
+        ctx.strokeRect(x,y,rect.width*scale,rect.height*scale);
+        ctx.restore();
+        continue;
+      }
       if (element.classList.contains('it-check')) {
         ctx.save();
         ctx.scale(scale,scale);

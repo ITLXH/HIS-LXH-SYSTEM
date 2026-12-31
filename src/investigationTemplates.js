@@ -1,3 +1,4 @@
+import { deleteBox, tableTitles, validHeadings, itemFonts, itemSize, insertBox, moveBox } from './investigationBoxes.js';
 import defaults from './investigationTemplateDefaults.json' with { type: 'json' };
 import { escapeHisHtml as esc } from '../shared/his-html.js';
 import { createRequestFormPdf } from './requestFormPdf.js';
@@ -19,12 +20,14 @@ export function validateInvestigationTemplates(templates) {
     ids.add(template.id);
     if (!Array.isArray(template.pages) || !template.pages.length || template.pages.length > 10) throw new Error('ຈຳນວນໜ້າບໍ່ຖືກຕ້ອງ');
     template.pages.forEach(page => {
-      if (!safeImage(page.image) || !Number.isFinite(page.width) || page.width <= 0 || !Number.isFinite(page.height) || page.height <= 0) throw new Error('ຮູບໜ້າໃບສັ່ງບໍ່ຖືກຕ້ອງ');
+      if (!validHeadings(page) || !safeImage(page.image) || !Number.isFinite(page.width) || page.width <= 0 || !Number.isFinite(page.height) || page.height <= 0) throw new Error('ຮູບໜ້າໃບສັ່ງບໍ່ຖືກຕ້ອງ');
     });
     if (!Array.isArray(template.items) || !Array.isArray(template.fields) || template.items.length > 1000 || template.fields.length > 100) throw new Error('ລາຍການໃນແບບໃບສັ່ງບໍ່ຖືກຕ້ອງ');
     if (template.preferredFor?.some(type => !['lab','ultrasound','xray'].includes(type))) throw new Error('ປະເພດແບບໃບສັ່ງບໍ່ຖືກຕ້ອງ');
     const rowIds = new Set();
     for (const row of [...template.items, ...template.fields]) {
+      if (row.fontFamily !== undefined && !itemFonts.includes(row.fontFamily)) throw new Error('ຟອນບໍ່ຖືກຕ້ອງ');
+      if (row.fontSize !== undefined && (!Number.isFinite(row.fontSize) || row.fontSize<5 || row.fontSize>36)) throw new Error('ຂະໜາດຟອນ 5–36 pt');
       const page = template.pages[row.page - 1];
       if (!/^[a-z0-9_-]+$/i.test(row.id || '') || rowIds.has(row.id) || !page || !Number.isInteger(row.page)) throw new Error('ລາຍການ ຫຼື ໜ້າບໍ່ຖືກຕ້ອງ');
       rowIds.add(row.id);
@@ -89,6 +92,7 @@ export function renderInvestigationSheet(template, pageNumber, options = {}) {
       }
     }
   }
+  const editAttrs = row => options.editor && row.enabled!==false ? `${'name' in row?'draggable="true"':''} data-edit-id="${esc(row.id)}" title="${esc(row.name || row.label)}"` : '';
   const overlay = rows.map(item => {
     const canonical = item.type === 'ultrasound' && ultrasoundRows.get(choiceKey(item));
     if (canonical && canonical !== item) {
@@ -99,36 +103,72 @@ export function renderInvestigationSheet(template, pageNumber, options = {}) {
     const matches = !query || `${item.number} ${item.name} ${item.baseName || ''}`.toLowerCase().includes(query);
     const catalogItem = byId.get(item.id)
       || options.catalog?.find(row => itemMatches(item, row.formReference?.name || row.name));
-    const changed = !item.original || item.name !== item.baseName || item.number !== (item.originalNumber ?? item.number) || item.hiddenOriginal || item.originalPosition;
-    const replacement = changed ? `<span class="it-replacement">${item.enabled === false ? '' : `${esc(item.number || '')}. ${esc(item.name)}`}</span>` : '';
+    if (item.hiddenOriginal && item.originalPosition) return '';
+    const changed = item.fontFamily || item.fontSize || !item.original || item.name !== item.baseName || item.number !== (item.originalNumber ?? item.number) || item.hiddenOriginal || item.originalPosition;
+    // Extracted rows start 10pt before the number, with 1pt above and below the text.
+    let replacement = '';
+    if (changed) {
+      const size = itemSize(item,page);
+      const font = itemFonts.includes(item.fontFamily) ? item.fontFamily : itemFonts[0];
+      const unit = 100 / page.width;
+      // Keep printed line breaks, secondary checkboxes and bilingual text during flow.
+      const src = item.originalPosition;
+      const reuse = (page.headingBoxes || page.flowTitles) && item.original && src?.page===pageNumber &&
+        src.width>0 && src.height>0 && item.name===item.baseName && !item.fontFamily &&
+        !item.fontSize && item.enabled!==false && Math.abs(src.height-item.height)<.01 &&
+        String(item.originalNumber??item.number).length===String(item.number).length;
+      const keepBox = item.original && (!src || reuse) && item.enabled !== false;
+      const inset = keepBox ? 'left' : 'padding-left';
+      const numberOnly = keepBox && !item.fontFamily && !item.fontSize && item.name === item.baseName &&
+        item.originalNumber != null && String(item.originalNumber).length === String(item.number).length;
+      // Extracted heights can include Lao diacritics. Only mask the printed
+      // digits, not the beginning of the adjacent clinical label.
+      const printSize = page.image.includes('/lab-') ? 8 : page.image.includes('imaging-2') ? 10.5 : 10;
+      const numberWidth = (1 + printSize * (.5 * String(item.number).length + .35)) * unit;
+      const text = item.enabled === false ? '' : numberOnly ? `${esc(item.number)}.` : `${esc(item.number || '')}. ${esc(item.name)}`;
+      replacement = `<span class="it-replacement" style="${numberOnly?'width:'+numberWidth+'cqw;right:auto;':''}font-family:'${font}','Phetsarath OT','Noto Sans Lao',serif;font-size:${(numberOnly?printSize:size)*unit}cqw;${inset}:${(keepBox?9:10)*unit}cqw;${keepBox?'padding-left:'+unit+'cqw':''}">${text}</span>`;
+      if (reuse) {
+        const w = Math.min(src.width,item.width);
+        const crop = [src.x/page.width,src.y/page.height,w/page.width,src.height/page.height];
+        const patch = `<span aria-hidden="true" class="it-print-crop" data-crop="${crop.join(',')}" style="width:${w*unit}cqw;background-size:100cqw auto;background-position:${-src.x*unit}cqw ${-src.y*unit}cqw;background-image:url('${safeImage(page.image)?page.image:''}')"></span>`;
+        replacement = patch + (numberOnly ? replacement : '');
+      }
+      if (!keepBox && text) replacement += `<span class="it-empty-box" style="width:${5*unit}cqw;height:${5*unit}cqw;top:${2*unit}cqw"></span>`;
+    }
     if (options.interactive && active && matches && catalogItem) {
       const nativeMark = options.type === 'lab';
       return `<label class="it-row ${nativeMark ? 'it-lab-choice' : isSelected ? 'it-selected' : ''} ${query ? 'it-match' : ''}" style="${position(item,page)}" title="${esc(item.name)}">
         ${replacement}<input aria-label="${esc(item.name)}" type="checkbox" ${isSelected ? 'checked' : ''} data-catalog-index="${catalogItem.index}" onchange="window.toggleEMRLabPickerSelection(${catalogItem.index},this.checked)"><span aria-hidden="true" class="it-check">${nativeMark || isSelected ? '✓' : ''}</span></label>`;
     }
-    return `<div class="it-row ${options.interactive && (!active || !matches) ? 'it-muted' : ''}" style="${position(item,page)}">${replacement}${isSelected && active && !options.interactive ? '<span class="it-check">✓</span>' : ''}</div>`;
+    return `<div ${editAttrs(item)} class="it-row ${options.interactive && (!active || !matches) ? 'it-muted' : ''}" style="${position(item,page)}">${replacement}${isSelected && active && !options.interactive ? '<span class="it-check">✓</span>' : ''}</div>`;
   }).join('');
   const masks = template.items.filter(item => item.originalPosition?.page === pageNumber).map(item =>
     `<span class="it-row" style="${position(item.originalPosition,page)}background:white"></span>`).join('');
   const fields = (options.fields || []).filter(field => field.page === pageNumber).map(field => {
-    const value = options.values?.[field.key];
+    const value = options.values?.[field.key] || (options.editor && field.label);
     if (!value) return '';
-    return `<span class="it-field" style="${position(field,page)}font-size:${field.fontSize || 11}pt">${esc(value)}</span>`;
+    return `<span class="it-field" ${editAttrs(field)} style="${position(field,page)}font-size:${options.editor?(field.fontSize||11)*100/page.width+'cqw':(field.fontSize||11)+'pt'}">${esc(value)}</span>`;
   }).join('');
-  const imaging = options.interactive && !options.fullPage && page.image === '/order-forms/imaging-1.png'
-    && rows.some(item => item.number == 63 && item.x > 390 && item.enabled !== false)
-    && rows.some(item => item.number == 63 && item.x < 390 && item.original && !item.originalPosition)
-    && !rows.some(item => item.x > 200 && item.x < 390 && item.y > 668 && ![63,64].includes(Number(item.number)));
+  const shifted = page.headingBoxes ? tableTitles(page).filter(h =>
+    h.y!==h.original.y || h.x!==h.original.x || h.width!==h.original.width) : [];
+  const erasedTitles = (page.flowTitles ? tableTitles(page) : shifted).map(h=>`<span class="it-row" style="${position(h.original,page)}background:white"></span>`).join('');
+  const movedTitles = (page.flowTitles || shifted).map(h=>`<span class="it-flow-title" style="${position(h,page)}font-size:${Math.min(11,h.width*1.65/h.text.length)*100/page.width}cqw">${esc(h.text)}</span>`).join('');
+  const imaging = !page.headingBoxes && !page.flowTitles && options.interactive && !options.fullPage && page.image === '/order-forms/imaging-1.png'
+    && rows.some(item => (item.originalNumber ?? item.number) == 63 && item.x > 390 && item.enabled !== false)
+    && rows.some(item => (item.originalNumber ?? item.number) == 63 && item.x < 390 && item.original && !item.originalPosition)
+    && !rows.some(item => item.x > 200 && item.x < 390 && item.y > 668 && ![63,64].includes(Number(item.originalNumber ?? item.number)));
   // Cover the printed duplicate heading and checkbox edges, not the live right column.
   const heading = imaging ? `<span style="position:absolute;background:white;${position({x:0,y:304,width:page.width,height:19.82},page)}"></span><span aria-hidden="true" style="position:absolute;background:white;${position({x:201,y:668,width:191,height:59},page)}"></span>
     <span class="it-us-title" style="${position({x:399,y:306,width:181,height:16},page)}">Ultrasound</span>` : '';
-  const last = rows.find(x=>x.id==='lab-2-1-33' && x.number===180);
+  const last = rows.find(x=>x.id==='lab-2-1-33' && (x.originalNumber ?? x.number)===180);
   const other = last && template.id==='lab' && options.interactive && options.type==='lab'
     ? `<div class="it-other" style="${position({x:last.x,y:last.y+12,width:last.width,height:22},page)}">
         <label>Other US <input maxlength="120" aria-label="Other US" placeholder="ພິມລາຍການ…"></label><button type="button" aria-label="ເພີ່ມ Other US">+</button></div>` : '';
   const annotations = (options.annotations || []).map(row =>
     '<span class="it-field" style="'+position(row,page)+'font-size:10pt">'+esc(row.text)+'</span>').join('');
-  const sheet = `<section class="it-sheet" style="aspect-ratio:${page.width}/${page.height}" data-template-page="${pageNumber}"><img class="it-background" src="${esc(page.image)}" alt="${esc(template.title)} — ${pageNumber}" draggable="false">${masks}${heading}${overlay}${fields}${other}${annotations}</section>`;
+  const continuation = page.image==='/order-forms/blank.png' && page.flowTitles
+    ? `<span class="it-flow-title" style="${position({x:12,y:8,width:571,height:21},page)}font-size:1.65cqw">${esc(template.title)} · ໜ້າ ${pageNumber} / ${template.pages.length}</span>` : '';
+  const sheet = `<section class="it-sheet"  style="aspect-ratio:${page.width}/${page.height}" data-template-page="${pageNumber}"><img class="it-background" src="${esc(page.image)}" alt="${esc(template.title)} — ${pageNumber}" draggable="false">${continuation}${masks}${erasedTitles}${heading}${movedTitles}${overlay}${fields}${other}${annotations}</section>`;
   if (!options.interactive || options.fullPage) return sheet;
   const top = imaging ? 304 : Math.max(0,Math.min(page.pickerTop ?? Math.min(...rows.map(row=>row.y))-20,...rows.map(row=>row.y)));
   const bottom = Math.min(page.height,Math.max(page.pickerBottom ?? 0,...rows.map(row=>row.y+row.height)));
@@ -136,7 +176,7 @@ export function renderInvestigationSheet(template, pageNumber, options = {}) {
 }
 
 export const investigationSheetStyles = `
-.it-sheet{position:relative;width:100%;background:white;overflow:hidden;isolation:isolate}
+.it-sheet{container-type:inline-size;position:relative;width:100%;background:white;overflow:hidden;isolation:isolate}
 .it-us-title{position:absolute;display:grid;place-items:center;background:#cbf0ff;border-radius:6px;font:600 12px/1 Arial;color:#172535}
 .it-background{position:absolute;inset:0;width:100%;height:100%;object-fit:fill;z-index:-1}
 .it-row{position:absolute;margin:0;display:block;box-sizing:border-box;color:#111}
@@ -147,7 +187,10 @@ label.it-row{cursor:pointer;border-radius:2px}label.it-row:hover{background:#007
 .it-check{position:absolute;left:0;top:0;color:#000;font:bold 11pt Arial;line-height:1}
 .it-lab-choice .it-check{inset:0;pointer-events:none;background:#0078d417;outline:1px solid #0078d4}
 .it-lab-choice input:not(:checked) + .it-check{visibility:hidden}
-.it-replacement{position:absolute;inset:0;padding-left:12px;background:#fff;font:9pt 'Phetsarath OT','Noto Sans Lao','Times New Roman',serif;overflow:hidden}
+.it-print-crop{position:absolute;left:0;top:0;height:100%;pointer-events:none;background-repeat:no-repeat}
+.it-flow-title{position:absolute;display:flex;justify-content:center;align-items:center;background:#cceffc;border-radius:4px;color:#161616;font:normal 11pt/1 'Times New Roman',serif;pointer-events:none}
+.it-empty-box{position:absolute;left:0;border:0.09cqw solid #222;border-radius:12%;box-sizing:border-box;pointer-events:none}
+.it-replacement{position:absolute;inset:0;background:#fff;font:normal 8pt/1.2 'Times New Roman','Phetsarath OT','Noto Sans Lao',serif;overflow:hidden;color:#111;box-sizing:border-box}
 .it-field{position:absolute;background:white;white-space:nowrap;overflow:hidden;color:#111;line-height:1.1;font-family:'Phetsarath OT','Noto Sans Lao',Arial,sans-serif}
 .it-picker-pages{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-items:start}
 .it-picker-page{min-width:0;overflow:hidden;border:1px solid #cbd5e1;background:white}
@@ -308,37 +351,350 @@ export function installInvestigationTemplates({ onChange = () => {}, canEdit = (
   };
   const editable = () => { if (!canEdit()) { window.alert('ບໍ່ມີສິດແກ້ໄຂການຕັ້ງຄ່າ'); return false; } return true; };
   const host = () => document.getElementById('investigationTemplateEditor');
-  const render = () => {
+  let zoom = 0;
+  window.itZoom = delta => {
+    const preview = host().querySelector('.it-editor-preview');
+    const sheet = preview.querySelector('.it-sheet');
+    const current = Math.round(sheet.offsetWidth/12);
+    zoom = delta ? Math.min(250, Math.max(20, (zoom||current) + delta)) : 0;
+    preview.style.setProperty('--paper',paperWidth());
+    host().querySelector('.it-fit').textContent=zoom?zoom+'%':'ພໍດີຈໍ';
+    const selected = sheet.querySelector('.it-current');
+    if (selected && zoom) {
+      preview.scrollLeft=selected.offsetLeft-preview.clientWidth/2+selected.offsetWidth/2;
+      preview.scrollTop=selected.offsetTop-preview.clientHeight/2;
+    }
+
+  };
+  const paperWidth = () => {
+    const page = active().pages[pageNumber-1];
+    return zoom ? zoom*12+'px' : `min(100%, ${99.8*page.width/page.height}cqh)`;
+  };
+  let placing = '';
+  let moving = false;
+  const filterList = () => {
+    const query = search.trim().toLowerCase();
+    host().querySelectorAll('.it-editor-list button').forEach(button => {
+      button.style.display = button.textContent.toLowerCase().includes(query) ? '' : 'none';
+    });
+  };
+  const editorSheet = template => renderInvestigationSheet(template,pageNumber,{editor:true,fields:template.fields,values:{patientId:'LXH2026-000001',patientName:'ທົດສອບ ແບບໃບສັ່ງ',diagnosis:'Preview',doctor:'ທ່ານໝໍ'}});
+  const selectedRow = () => [...active().items,...active().fields].find(item => item.id === selectedId);
+  const highlight = () => {
+    const target = host()?.querySelector('[data-edit-id="' + selectedId + '"]');
+    target?.classList.add('it-current');
+    const label = target?.querySelector('.it-replacement');
+    const warning = host()?.querySelector('.it-overflow');
+    if(warning) warning.hidden = !label || (label.scrollHeight<=label.clientHeight+1 && label.scrollWidth<=label.clientWidth+1);
+    return target;
+  };
+  const render = (reveal = false) => {
     if (!host()) return;
+    if (placing==='addItem') placing='';
     const template = active();
-    const row = [...template.items,...template.fields].find(item => item.id === selectedId);
+    if (!selectedId) selectedId = [...template.items,...template.fields].find(item => item.page===pageNumber && item.enabled!==false)?.id || '';
+    const row = selectedRow();
+    const left = host().querySelector('.it-editor-preview')?.scrollLeft || 0;
+    const top = host().querySelector('.it-editor-preview')?.scrollTop || 0;
+    const listTop = host().querySelector('.it-editor-list')?.scrollTop || 0;
     host().innerHTML = `<style>${investigationSheetStyles}
-    .it-editor-grid{display:grid;grid-template-columns:320px minmax(0,1fr);gap:20px}.it-editor-list{max-height:360px;overflow:auto}.it-editor-preview{max-height:820px;overflow:auto;border:1px solid #cbd5e1}.it-editor-fields{display:grid;grid-template-columns:1fr 1fr;gap:8px}.it-editor-grid label{font-size:13px}.it-editor-grid button{font-size:13px}.it-editor-list button{display:block;width:100%;text-align:left;padding:7px;border:0;border-bottom:1px solid #e2e8f0;background:white}.it-editor-list button.active{background:#dceefc}@media(max-width:850px){.it-editor-grid{grid-template-columns:1fr}}
-    </style><div class="d-flex gap-2 flex-wrap mb-3"><select class="form-select" style="width:280px" onchange="window.itEditorAction('template',this.value)">${draft.map(t=>`<option value="${esc(t.id)}" ${t.id===template.id?'selected':''}>${esc(t.title)}</option>`).join('')}</select><button class="btn btn-outline-primary" onclick="window.itEditorAction('copy')">ເພີ່ມແບບ</button><button class="btn btn-outline-danger" onclick="window.itEditorAction('deleteTemplate')">ລຶບແບບ</button><button class="btn btn-primary" onclick="window.itEditorAction('save')">ບັນທຶກໃນ local</button><button class="btn btn-outline-secondary" onclick="window.itEditorAction('discard')">ຍົກເລີກການແກ້ໄຂ</button><button class="btn btn-outline-secondary" onclick="window.itEditorAction('reset')">ຄືນຄ່າເດີມ</button></div>
-    <div class="it-editor-grid"><div><label class="form-label">ຊື່ແບບໃບສັ່ງ</label><input class="form-control mb-2" value="${esc(template.title)}" onchange="window.itEditorAction('title',this.value)">
-    <div class="mb-3">ໃຊ້ແບບນີ້ສຳລັບ: ${['lab','ultrasound','xray'].map(type=>`<label class="me-2"><input type="checkbox" ${template.preferredFor?.includes(type)?'checked':''} onchange="window.itEditorAction('prefer','${type}')"> ${type}</label>`).join('')}</div>
-    <div class="d-flex gap-2 mb-2"><select class="form-select" onchange="window.itEditorAction('page',this.value)">${template.pages.map((_,i)=>`<option ${pageNumber===i+1?'selected':''} value="${i+1}">ໜ້າ ${i+1}</option>`).join('')}</select><button class="btn btn-outline-primary" onclick="window.itEditorAction('addPage')">+ ໜ້າ</button><button class="btn btn-outline-danger" onclick="window.itEditorAction('deletePage')">− ໜ້າ</button></div>
-    <label class="form-label">ປ່ຽນຮູບໜ້າໃບສັ່ງ (PNG/JPG)</label><input class="form-control mb-3" type="file" accept="image/png,image/jpeg,image/webp" onchange="window.itEditorImage(this.files[0])">
-    <div class="d-flex gap-2 mb-2"><button class="btn btn-outline-primary" onclick="window.itEditorAction('addItem')">+ ລາຍການກວດ</button><button class="btn btn-outline-primary" onclick="window.itEditorAction('addField')">+ ຊ່ອງຂໍ້ມູນ</button></div>
-    <input class="form-control mb-2" placeholder="ຄົ້ນຫາລາຍການ..." value="${esc(search)}" onchange="window.itEditorAction('search',this.value)">
-    <div class="it-editor-list mb-3">${[...template.items,...template.fields].filter(item=>item.page===pageNumber && `${item.name || item.label}`.toLowerCase().includes(search.toLowerCase())).map(item=>`<button class="${item.id===selectedId?'active':''}" onclick="window.itEditorAction('select','${esc(item.id)}')">${esc(item.number || '')} ${esc(item.name || item.label)}${item.enabled===false?' (ປິດ)':''}</button>`).join('')}</div>
-    ${row ? `<div class="it-editor-fields">${['name' in row?'name':'label',...('name' in row?['number','type']:['key','fontSize']),'page','x','y','width','height'].map(key=>`<label>${esc(({name:'ຊື່ການກວດ',label:'ປ້າຍຊ່ອງ',number:'ເລກລຳດັບ',type:'ປະເພດ',key:'ຂໍ້ມູນ',fontSize:'ຂະໜາດໂຕໜັງສື',page:'ໜ້າ',x:'ແນວນອນ X (pt)',y:'ແນວຕັ້ງ Y (pt)',width:'ຄວາມກວ້າງ (pt)',height:'ຄວາມສູງ (pt)'})[key])}${key==='type'?`<select class="form-select" onchange="window.itEditorUpdate('${key}',this.value)">${['lab','ultrasound','xray'].map(type=>`<option ${row.type===type?'selected':''}>${type}</option>`).join('')}</select>`:key==='key'?`<select class="form-select" onchange="window.itEditorUpdate('${key}',this.value)">${['patientId','patientName','phone','orderNo','date','diagnosis','history','doctor'].map(k=>`<option ${row.key===k?'selected':''}>${k}</option>`).join('')}</select>`:`<input class="form-control" ${['name','label'].includes(key)?'':'type="number" step="0.1"'} value="${esc(row[key] ?? '')}" onchange="window.itEditorUpdate('${key}',this.value)">`}</label>`).join('')}</div><button class="btn btn-outline-danger mt-2" onclick="window.itEditorAction('deleteRow')">ລຶບລາຍການ / ຊ່ອງ</button>`:''}
-    <p class="text-muted mt-3">ບັນທຶກໃນ browser ນີ້. ຄລິກເທິງໜ້າໃບສັ່ງເພື່ອຍ້າຍລາຍການທີ່ເລືອກ.</p></div><div><div class="d-flex gap-2 mb-2"><button class="btn btn-outline-primary" onclick="window.itEditorAction('preview')">Preview ແບບໃບສັ່ງ</button><button class="btn btn-outline-secondary" onclick="window.itEditorAction('export')">Export</button><label class="btn btn-outline-secondary mb-0">Import<input hidden type="file" accept="application/json" onchange="window.itEditorImport(this.files[0])"></label></div><div class="it-editor-preview" onclick="window.itEditorMove(event)">${renderInvestigationSheet(template,pageNumber,{fields:template.fields,values:{patientId:'LXH2026-000001',patientName:'ທົດສອບ ແບບໃບສັ່ງ',diagnosis:'Preview',doctor:'ທ່ານໝໍ'}})}</div></div></div>`;
+.it-studio{font:15px/1.5 "Noto Sans Lao","Phetsarath OT",Arial,sans-serif;color:#19324b;display:flex;flex-direction:column;gap:12px;height:calc(100dvh - 190px);min-height:510px}
+.it-studio *{box-sizing:border-box}
+.it-bar,.it-tools,.it-side>.d-flex{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.it-studio :is(button,.btn,summary,.form-control,.form-select){font:inherit;border:1px solid #cbd8e5;border-radius:7px;background:white;color:#195b90;padding:7px 11px;cursor:pointer}
+.it-studio :is(.form-control,.form-select){color:#162d44;width:100%;min-width:0}
+.it-studio input.form-control{cursor:text}
+.it-studio .it-bar>select{width:105px}
+.it-studio .btn-primary{background:#0968b3;color:white;border-color:#0968b3;font-weight:600}
+.it-studio .btn-outline-danger{color:#ac3344}
+.it-studio button:hover{border-color:#187aca;box-shadow:0 1px 5px #184e8425}
+.it-studio :focus-visible{outline:2px solid #46a6fd}
+.it-state{margin-left:auto;color:#49657b;font-size:13px}
+.it-settings{position:relative}
+.it-settings>div{position:absolute;z-index:9;top:100%;right:0;width:365px;padding:16px;background:white;border:1px solid #d2deeb;box-shadow:0 10px 30px #23436729;border-radius:10px;max-height:65vh;overflow:auto}
+.it-settings>div>*{margin-bottom:10px}
+.it-editor-grid{display:grid;grid-template-columns:316px minmax(0,1fr);grid-template-rows:minmax(0,1fr);gap:12px;min-height:0;flex:1}
+.it-side,.it-canvas{display:flex;flex-direction:column;background:white;border:1px solid #d5e1ec;border-radius:12px;overflow:auto;min-width:0}
+.it-side{padding:14px;gap:10px}
+.it-side>*{flex:none;margin:0!important}
+.it-side>.d-flex button{flex:1;white-space:nowrap}
+.it-edit-box{background:#f0f7ff;border:1px solid #c7def3;border-radius:9px;padding:12px}
+.it-editor-fields,.it-coords{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:8px 0}
+.it-editor-fields label{min-width:0;font-size:14px}
+.it-editor-fields>label:first-child,.it-editor-fields details{grid-column:1/-1}
+.it-editor-fields>label:first-child input{font-size:17px;font-weight:600}
+.it-editor-fields summary{background:none;border:none;font-size:14px;padding:3px}
+.it-edit-box button{font-size:14px;margin:0 6px 0 0}
+.it-side .it-editor-list{flex:1;min-height:110px;overflow:auto}
+.it-studio .it-editor-list button{display:block;width:100%;text-align:left;border:none;border-bottom:1px solid #edf2f7;color:#203c54}
+.it-editor-list button.active{background:#ddecff;color:#085a9c;font-weight:bold}
+.it-canvas>.it-tools{padding:9px 14px;border-bottom:1px solid #d6e0ea}
+.it-tools strong{margin-right:auto}
+.it-canvas button{padding:4px 12px}
+.it-editor-preview{overflow:auto;flex:1;background:#e7eef5;padding:14px;min-height:0}
+.it-editor-preview .it-sheet{width:var(--paper);margin:auto;box-shadow:0 3px 12px #27486624;container-type:inline-size}
+.it-editor-preview [data-edit-id]{cursor:pointer}
+.it-editor-preview [data-edit-id]:hover,.it-editor-preview .it-current{outline:2px solid #0674ce;z-index:2;background:#d5ecffbf}
+.it-editor-preview .it-current{background:#1487e62b;outline-offset:0;box-shadow:inset 0 0 0 1px #0674ce}
+.it-editor-preview [draggable=true]{cursor:grab;user-select:none}
+.it-editor-preview .it-before,.it-editor-preview .it-after{z-index:5;outline:2px solid #009477}
+.it-before:after,.it-after:after{content:'';position:absolute;left:0;right:0;height:3px;background:#009477;top:-2px}
+.it-after:after{top:auto;bottom:-2px}
+.it-quick{display:grid;grid-template-columns:minmax(100px,1fr) minmax(130px,2fr);gap:7px;padding:10px;background:#eff8ff;border-bottom:2px solid #2074b8}
+.it-quick strong{grid-column:1/-1}
+.it-quick [draggable]{cursor:grab;color:#095ba1;background:white;border:1px dashed #3888c0;padding:6px;border-radius:6px}
+.it-quick label{min-width:0}
+.it-studio .it-editor-fields select[name=fontFamily]{padding-left:4px;font-size:13px}
+.it-editor-preview.moving *{cursor:crosshair}
+.it-canvas:has(.moving)>.it-tools{background:#fff2cf;color:#754308}
+@media(max-width:1100px){.it-state{display:none}.it-editor-grid{grid-template-columns:290px minmax(0,1fr)}.it-studio .it-bar>select:first-child{width:155px!important}}
+@media(max-width:720px){.it-editor-grid{display:flex;flex-direction:column;overflow:auto}.it-side,.it-canvas{flex:none;height:52vh}.it-studio{height:auto}.it-settings>div{position:fixed;top:15%;left:4%;width:92%}}
+
+    .it-studio{font-size:13px;gap:6px;min-height:0}
+    .it-studio :is(button,.btn,summary,.form-control,.form-select){font-size:13px;line-height:1.4;padding:5px 8px}
+    .it-studio .it-bar>select:first-child{width:165px!important}
+    .it-bar,.it-tools,.it-side>.d-flex{gap:5px}
+    .it-editor-grid{grid-template-columns:270px minmax(0,1fr);gap:8px}
+    .it-side{padding:8px;gap:6px}
+    .it-side .it-editor-list{min-height:60px}
+    .it-editor-fields,.it-coords{gap:5px;grid-template-columns:1.4fr 1fr;margin:4px 0}
+    .it-editor-fields label,.it-editor-fields summary{font-size:12px}
+    .it-editor-fields>label:first-child input{font-size:14px}
+    .it-edit-box{padding:7px}
+    .it-canvas>.it-tools{padding:4px 8px}
+    .it-canvas .it-tools button{padding:3px 9px}
+    .it-editor-preview{container-type:size;padding:5px}
+    .it-side:has(.it-quick) :is(.it-edit-box,p){display:none}
+    .it-side .it-quick{grid-template-columns:1fr 1.35fr;padding:6px;gap:5px}
+    .it-quick strong{font-size:12px}
+    .it-studio .it-quick input,.it-studio .it-quick select{padding:5px}
+    .it-bar .it-settings{z-index:10}
+    @media(max-width:720px){.it-editor-grid{display:grid;grid-template-columns:minmax(170px,40%) minmax(0,1fr)}.it-side,.it-canvas{height:auto}.it-side>.d-flex button{white-space:normal}.it-canvas .it-tools strong{display:none}.it-side .it-quick{grid-template-columns:1fr}.it-state{display:none}}
+    </style>
+    <div class="it-studio">
+      <div class="it-bar">
+        <select class="form-select" style="width:220px" onchange="window.itEditorAction('template',this.value)">${draft.map(t=>`<option value="${esc(t.id)}" ${t.id===template.id?'selected':''}>${esc(t.title)}</option>`).join('')}</select>
+        <select class="form-select" onchange="window.itEditorAction('page',this.value)">${template.pages.map((_,i)=>`<option ${pageNumber===i+1?'selected':''} value="${i+1}">ໜ້າ ${i+1} / ${template.pages.length}</option>`).join('')}</select>
+        <details class="it-settings"><summary>ຕັ້ງຄ່າແບບ</summary><div>
+          <label class="form-label">ຊື່ແບບໃບສັ່ງ</label><input class="form-control mb-2" value="${esc(template.title)}" oninput="window.itEditorAction('title',this.value)">
+          <div class="mb-3">ໃຊ້ແບບນີ້ສຳລັບ: ${['lab','ultrasound','xray'].map(type=>`<label class="me-2"><input type="checkbox" ${template.preferredFor?.includes(type)?'checked':''} onchange="window.itEditorAction('prefer','${type}')"> ${type}</label>`).join('')}</div>
+          <label class="form-label">ປ່ຽນຮູບໜ້າໃບສັ່ງ (PNG/JPG)</label><input class="form-control mb-3" type="file" accept="image/png,image/jpeg,image/webp" onchange="window.itEditorImage(this.files[0])">
+          <div class="it-tools"><button class="btn btn-outline-primary" onclick="window.itEditorAction('addPage')">+ ໜ້າ</button><button class="btn btn-outline-danger" onclick="window.itEditorAction('deletePage')">− ໜ້າ</button></div>
+          <div class="it-tools"><button class="btn btn-outline-secondary" onclick="window.itEditorAction('export')">Export</button><label class="btn btn-outline-secondary mb-0">Import<input hidden type="file" accept="application/json" onchange="window.itEditorImport(this.files[0])"></label></div>
+          <div class="it-tools"><button class="btn btn-outline-primary" onclick="window.itEditorAction('copy')">ເພີ່ມແບບ</button><button class="btn btn-outline-danger" onclick="window.itEditorAction('deleteTemplate')">ລຶບແບບ</button><button class="btn btn-outline-secondary" onclick="window.itEditorAction('reset')">ຄືນຄ່າເດີມ</button></div>
+        </div></details>
+        <span class="it-state" role="status">${JSON.stringify(templates)===JSON.stringify(draft)?'ບັນທຶກໃນເຄື່ອງນີ້':'ຍັງບໍ່ໄດ້ບັນທຶກ'}</span>
+        <button class="btn btn-outline-primary" onclick="window.itEditorAction('preview')">Preview ແບບໃບສັ່ງ</button> <button class="btn btn-outline-secondary" onclick="window.itEditorAction('discard')">ຍົກເລີກ</button> <button class="btn btn-primary" onclick="window.itEditorAction('save')">ບັນທຶກ</button>
+      </div>
+      <div class="it-editor-grid">
+        <div class="it-side">
+          <div class="d-flex gap-2 mb-2"><button class="btn btn-primary" onclick="window.itEditorAction('place','addItem')">+ ລາຍການກວດ</button><button class="btn btn-outline-primary" onclick="window.itEditorAction('place','addField')">+ ຊ່ອງຂໍ້ມູນ</button></div>
+          ${row ? `<section class="it-edit-box mb-3"><strong>ແກ້ໄຂລາຍການ</strong><div class="it-editor-fields">${['name' in row?'name':'label',...('name' in row?['number','type']:['key','fontSize']),'page','x','y','width','height'].map((key,i)=>`${i===3 && 'name' in row ? fontControls(row,true):''}${i===3?'<details><summary>ຕຳແໜ່ງ ແລະ ຂະໜາດ</summary><div class=it-coords>':''}<label>${esc(({name:'ຊື່ການກວດ',label:'ປ້າຍຊ່ອງ',number:'ເລກລຳດັບ',type:'ປະເພດ',key:'ຂໍ້ມູນ',fontSize:'ຂະໜາດໂຕໜັງສື',page:'ໜ້າ',x:'ແນວນອນ X (pt)',y:'ແນວຕັ້ງ Y (pt)',width:'ຄວາມກວ້າງ (pt)',height:'ຄວາມສູງ (pt)'})[key])}${key==='type'?`<select class="form-select" oninput="window.itEditorUpdate('${key}',this.value)">${['lab','ultrasound','xray'].map(type=>`<option ${row.type===type?'selected':''}>${type}</option>`).join('')}</select>`:key==='key'?`<select class="form-select" oninput="window.itEditorUpdate('${key}',this.value)">${['patientId','patientName','phone','orderNo','date','diagnosis','history','doctor'].map(k=>`<option ${row.key===k?'selected':''}>${k}</option>`).join('')}</select>`:`<input class="form-control" ${['name','label'].includes(key)?'':'type="number" step="0.1"'} value="${esc(row[key] ?? '')}" oninput="window.itEditorUpdate('${key}',this.value)">`}</label>`).join('')}</div></details></div>
+          <small class="it-overflow" hidden style="color:#9a4600">ຂໍ້ຄວາມເກີນກ່ອງ · ຫຼຸດຂະໜາດຟອນ ຫຼື ຂະຫຍາຍກ່ອງ</small>
+          <button class="btn btn-outline-primary mt-2" onclick="window.itEditorAction('move')">${moving?'ຍົກເລີກຍ້າຍ':'ຍ້າຍ'}</button>
+          <button class="btn btn-outline-danger mt-2" onclick="window.itEditorAction('deleteRow')">ລຶບລາຍການ / ຊ່ອງ</button></section>`:'<p>ເລືອກລາຍການ ຫຼື ເພີ່ມລາຍການໃໝ່</p>'}
+          <strong>ລາຍການໃນໜ້າ ${pageNumber}</strong>
+          <input class="form-control mb-2" placeholder="ຄົ້ນຫາລາຍການ..." value="${esc(search)}" oninput="window.itEditorAction('search',this.value)">
+          <div class="it-editor-list mb-3">${[...template.items,...template.fields].filter(item=>item.page===pageNumber && !item.hiddenOriginal).map(item=>`<button class="${item.id===selectedId?'active':''}" onclick="window.itEditorAction('select','${esc(item.id)}')">${esc(item.number || '')} ${esc(item.name || item.label)}${item.enabled===false?' (ປິດ)':''}</button>`).join('')}</div>
+        </div>
+        <div class="it-canvas">
+          <div class="it-tools">
+            <strong>${placing?'ກົດບ່ອນວ່າງໃນໃບສັ່ງເພື່ອວາງ'+(placing==='addItem'?'ລາຍການໃໝ່':'ຊ່ອງໃໝ່'):moving?'ກົດຈຸດໃໝ່ເພື່ອຍ້າຍ':'ລາກເພື່ອຍ້າຍ · ດັບເບິນຄລິກເພື່ອແກ້ໄຂ'}</strong>
+            ${placing?`<button onclick="window.itEditorAction('place','')">ຍົກເລີກການວາງ</button>`:''}
+            <button aria-label="Zoom out"  onclick="window.itZoom(-25)">−</button>
+            <button class="it-fit" onclick="window.itZoom(0)">${zoom?zoom+'%':'ພໍດີຈໍ'}</button>
+            <button aria-label="Zoom in" onclick="window.itZoom(25)">+</button>
+          </div>
+          <div class="it-editor-preview ${moving || placing?'moving':''}" onclick="window.itEditorMove(event)">${editorSheet(template)}</div></div>
+      </div>
+    </div>`;
+    const preview = host().querySelector('.it-editor-preview');
+    preview.style.setProperty('--paper', paperWidth());
+    bindBoxes(preview);
+    preview.scrollLeft = left;
+    preview.scrollTop = top;
+    host().querySelector('.it-editor-list').scrollTop = listTop;
+    if (search) filterList();
+    const target = highlight();
+    if (reveal && target) {
+      const list = host().querySelector('.it-editor-list');
+      const selected = list.querySelector('.active');
+      if (selected) list.scrollTop += selected.getBoundingClientRect().top - list.getBoundingClientRect().top - list.clientHeight / 2;
+      preview.scrollLeft += target.getBoundingClientRect().left - preview.getBoundingClientRect().left + (target.offsetWidth - preview.clientWidth)/2;
+      preview.scrollTop += target.getBoundingClientRect().top - preview.getBoundingClientRect().top - preview.clientHeight / 2;
+      const input = host().querySelector('.it-editor-fields input');
+      input.focus({ preventScroll:true });
+      input.select();
+
+    }
   };
   window.itEditorUpdate = (key,value) => {
     if (!editable()) return;
-    const row = [...active().items,...active().fields].find(item=>item.id===selectedId);
+    const row = selectedRow();
     if (!row) return;
     if (row.original && ['x','y','page','width','height'].includes(key) && !row.originalPosition) row.originalPosition={page:row.page,x:row.x,y:row.y,width:row.width,height:row.height};
     if (row.original && key==='number' && !row.originalNumber) row.originalNumber=row.number;
-    row[key] = ['name','label','type','key'].includes(key) ? value : Number(value);
-    render();
+    row[key] = ['name','label','type','key','fontFamily'].includes(key) ? value : Number(value);
+    const preview = host()?.querySelector('.it-editor-preview');
+    if (!preview) return;
+    host().querySelector('.it-state').textContent='ຍັງບໍ່ໄດ້ບັນທຶກ';
+    preview.innerHTML = editorSheet(active());
+    highlight();
+    const button = host().querySelector('.it-editor-list .active');
+    if (button) button.textContent = [row.number, row.name ?? row.label].filter(Boolean).join(' ');
   };
+  function fontControls(row, update = false) {
+    const size = itemSize(row, active().pages[pageNumber-1]);
+    const handler = update ? 'oninput="window.itEditorUpdate(this.name,this.value)"' : '';
+    return `<label>ຟອນ<select class="form-select" name="fontFamily" ${handler}>${itemFonts.map(f =>
+      `<option ${row.fontFamily===f?'selected':''}>${f}</option>`).join('')}</select></label>
+      <label>ຂະໜາດ (pt)<input class="form-control" name="fontSize" type="number" min="5" max="36" step="any" required value="${size}" ${handler}></label>`;
+  }
+  function boxEditor(item) {
+    if (!editable()) return;
+    const root = host();
+    root.querySelector('.it-quick')?.remove();
+    const form = document.createElement('form');
+    form.className = 'it-quick';
+    const next = Math.max(0,...active().items.map(i=>Number(i.number)||0))+1;
+    form.innerHTML = `<strong ${item?'':'draggable="true"'}>${item?'ແກ້ໄຂລາຍການ':'⠿  ☐  ລາກຈາກນີ້ໄປວາງໃນໃບສັ່ງ'}</strong>
+      <label>ເລກ<input class="form-control" type="number" min="1" required name="number" value="${esc(item?.number??next)}"></label>
+      <label>ຊື່ລາຍການ<input class="form-control" name="label" required value="${esc(item?.name||'')}"></label>
+      ${fontControls(item||{})}
+      <button type="button" class="btn">ຍົກເລີກ</button>
+      <button class="btn btn-primary">${item?'ຕົກລົງ':'ເລືອກຈຸດວາງ'}</button>`;
+    root.querySelector('.it-edit-box, .it-side>p').before(form);
+    form.querySelector('button').onclick = () => form.remove();
+    form.onkeydown = e => { if(e.key==='Escape') form.remove(); };
+    form.elements.label.focus();
+    form.elements.label.select();
+    form.onsubmit = e => {
+      e.preventDefault();
+      const values = readBox(form);
+      if (!values || !editable()) return;
+      if (item) {
+        if (item.original) item.originalNumber ??= item.number;
+        Object.assign(item,values);
+        selectedId=item.id;
+        render();
+      } else {
+        placing='addItem';
+        form.querySelector('strong').textContent='☐  ກົດໃນໃບສັ່ງເພື່ອວາງ';
+        form.querySelector('button').onclick=()=>{placing='';form.remove();};
+      }
+    };
+  }
+  function readBox(form) {
+    const f = form.elements;
+    if (!form.reportValidity() || !f.label.value.trim()) return null;
+    return {name:f.label.value.trim(),number:Number(f.number.value),fontSize:Number(f.fontSize.value),fontFamily:f.fontFamily.value};
+  }
+  function bindBoxes(preview) {
+
+    let drag, marker;
+    const clear = () => {marker?.classList.remove('it-before','it-after');marker=null;};
+    host().ondragstart = e => {
+      const el = e.target.closest('[draggable=true]');
+      if (!el || !editable()) { e.preventDefault(); return; }
+      const form=el.closest('.it-quick');
+      const values=form && readBox(form);
+      if (form && !values) {e.preventDefault();return;}
+      const rect=el.getBoundingClientRect();
+      drag={id:el.dataset.editId,values,dx:form?0:e.clientX-rect.left,dy:form?0:e.clientY-rect.top};
+      e.dataTransfer.setData('text/plain', drag.id||'new');
+      e.dataTransfer.effectAllowed='move';
+    };
+    host().ondragend=()=>{clear();drag=null;};
+    preview.ondragover=e=>{
+      if(!drag) return;
+      e.preventDefault();
+      clear();
+      marker=e.target.closest('.it-row[data-edit-id]');
+      if(marker && marker.dataset.editId!==drag.id) {
+        const rect=marker.getBoundingClientRect();
+        marker.classList.add(e.clientY<rect.top+rect.height/2?'it-before':'it-after');
+      }
+    };
+    preview.ondrop=e=>{
+      if(!drag) return;
+      e.preventDefault();
+      const data=drag;
+      drag=null;
+      clear();
+      placeBox(e,data);
+    };
+  }
+  function placeBox(event,data) {
+    const sheet=event.target.closest('.it-sheet');
+    if (!sheet || !editable()) return;
+    const template=active(), page=template.pages[pageNumber-1];
+    const rect=sheet.getBoundingClientRect();
+    const el=event.target.closest('.it-row[data-edit-id]');
+    const target=template.items.find(i=>i.id===el?.dataset.editId && i.enabled!==false);
+    const item=data.values ? {id:'custom-'+Date.now(),enabled:true,original:false,
+      page:pageNumber,type:target?.type || selectedRow()?.type || (template.id==='lab'?'lab':'ultrasound'),
+      width:Math.min(130,page.width),height:Math.min(page.height,Math.max(10,data.values.fontSize*1.25)),...data.values}
+      : template.items.find(i=>i.id===data.id);
+    if(!item || target===item) return;
+    if(data.values) template.items.push(item);
+    if(target) {
+      const bounds=el.getBoundingClientRect();
+      if(data.values) item.number=Math.max(...template.items.map(i=>Number(i.number)||0))+1;
+      if(!insertBox(template.items,item,target,event.clientY>=bounds.top+bounds.height/2,Boolean(data.values), page, template.pages)){
+        if(data.values) template.items.pop();
+        window.alert('ຈັດໜ້າຕໍ່ບໍ່ໄດ້ · ກວດແບບໜ້າຖັດໄປ ຫຼື ຂີດຈຳກັດ 10 ໜ້າ');
+        return;
+      }
+    } else {
+      const x=(event.clientX-rect.left-data.dx)*page.width/rect.width;
+      const y=(event.clientY-rect.top-data.dy)*page.height/rect.height;
+      moveBox(item,{x:Math.max(0,Math.min(page.width-item.width,x)),y:Math.max(0,Math.min(page.height-item.height,y))});
+    }
+    const previousPage=pageNumber;
+    pageNumber=item.page;
+    placing=''; moving=false; search=''; selectedId=item.id;
+    render(previousPage!==pageNumber);
+  }
+
+  let lastClick;
   window.itEditorMove = event => {
+    if (placing==='addItem') {
+      const values=readBox(host().querySelector('.it-quick'));
+      if(values) placeBox(event,{values,dx:0,dy:0});
+      return;
+    }
+    if (placing) {
+      const sheet = event.target.closest('.it-sheet');
+      if (!sheet) return;
+      const rect = sheet.getBoundingClientRect();
+      const page = active().pages[pageNumber-1];
+      window.itEditorAction(placing, {
+        x: (event.clientX-rect.left)*page.width/rect.width,
+        y: (event.clientY-rect.top)*page.height/rect.height
+      });
+      return;
+    }
+    if (!moving) {
+      const target = event.target.closest('[data-edit-id]');
+      if (target && editable()) {
+        const id=target.dataset.editId;
+        const item=active().items.find(i=>i.id===id);
+        if (item && lastClick?.id===id && event.timeStamp-lastClick.time<550) {
+          lastClick=null;
+          boxEditor(item);
+          return;
+        }
+        lastClick={id,time:event.timeStamp};
+        selectedId=id;
+        render();
+      }
+      return;
+    }
     if (!editable() || !selectedId) return;
     const sheet = event.target.closest('.it-sheet');
-    const row = [...active().items,...active().fields].find(item=>item.id===selectedId);
+    const row = selectedRow();
     if (!sheet || !row) return;
+    moving = false;
     if (row.original && !row.originalPosition) row.originalPosition={page:row.page,x:row.x,y:row.y,width:row.width,height:row.height};
     const rect = sheet.getBoundingClientRect(), page = active().pages[pageNumber-1];
     row.x = Math.max(0,Math.min(page.width-row.width,(event.clientX-rect.left)/rect.width*page.width));
@@ -349,7 +705,7 @@ export function installInvestigationTemplates({ onChange = () => {}, canEdit = (
   window.itEditorImage = async file => {
     if (!file || !editable()) return;
     if (!['image/png','image/jpeg','image/webp'].includes(file.type) || file.size>3*1024*1024) return window.alert('ຮູບ PNG/JPG/WebP ສູງສຸດ 3 MB');
-    const reader = new FileReader(); reader.onload = () => { active().pages[pageNumber-1].image=reader.result; render(); }; reader.readAsDataURL(file);
+    const reader = new FileReader(); reader.onload = () => { delete active().pages[pageNumber-1].flowTitles; delete active().pages[pageNumber-1].headingBoxes; active().pages[pageNumber-1].image=reader.result; render(); }; reader.readAsDataURL(file);
   };
   window.itEditorImport = async file => {
     if (!file || !editable()) return;
@@ -358,11 +714,31 @@ export function installInvestigationTemplates({ onChange = () => {}, canEdit = (
   window.itEditorAction = (action,value) => {
     if (!editable()) return;
     const template = active();
+    if (placing==='addItem' && action!=='search') placing='';
+    if (['save','preview','export'].includes(action) && host()?.querySelector('.it-quick')) {
+      window.alert('ກະລຸນາຢືນຢັນການແກ້ໄຂ ຫຼື ວາງກ່ອງໃໝ່ກ່ອນ');
+      return;
+    }
+    if (action==='place' && value==='addItem') {
+      placing='';moving=false;boxEditor();return;
+    }
+    if (action==='search') {
+      search = value;
+      filterList();
+      return;
+    }
+    if (['page','template','reset','discard'].includes(action)) search = '';
+    placing = action==='place' ? value : '';
+    moving = action==='move' && !moving;
     if (action==='template') { activeId=value; pageNumber=1; selectedId=''; }
     if (action==='page') { pageNumber=Number(value); selectedId=''; }
     if (action==='select') selectedId=value;
-    if (action==='search') search=value;
-    if (action==='title') template.title=value;
+    if (action==='title') {
+      template.title=value;
+      host().querySelector('.it-state').textContent='ຍັງບໍ່ໄດ້ບັນທຶກ';
+      host().querySelector('select').selectedOptions[0].textContent=value;
+      return;
+    }
     if (action==='prefer') {
       const remove=template.preferredFor?.includes(value);
       draft.forEach(t=>{t.preferredFor=(t.preferredFor || []).filter(type=>type!==value);});
@@ -378,25 +754,34 @@ export function installInvestigationTemplates({ onChange = () => {}, canEdit = (
       pageNumber=1;selectedId='';
     }
     if (action==='addItem' || action==='addField') {
+      search='';
       const row={id:`custom-${Date.now()}`,page:pageNumber,x:30,y:100,width:180,height:18};
-      if(action==='addItem') { Object.assign(row,{name:'ລາຍການກວດໃໝ່',number:template.items.length+1,type:template.id==='lab'?'lab':'ultrasound',enabled:true,original:false});template.items.push(row); }
+      if (value) {
+        const page = template.pages[pageNumber-1];
+        row.width = Math.min(130,page.width);
+        row.height = Math.min(12,page.height);
+        row.x = Math.max(0,Math.min(value.x,page.width-row.width));
+        row.y = Math.max(0,Math.min(value.y,page.height-row.height));
+      }
+      if(action==='addItem') { Object.assign(row,{name:'ລາຍການກວດໃໝ່',number:Math.max(0,...template.items.map(item=>Number(item.number)||0))+1,type:template.id==='lab'?'lab':'ultrasound',enabled:true,original:false});template.items.push(row); }
       else { Object.assign(row,{key:'diagnosis',label:'ຊ່ອງໃໝ່',fontSize:11});template.fields.push(row); }
       selectedId=row.id;
     }
-    if (action==='deleteRow') {
-      const row=template.items.find(item=>item.id===selectedId);
-      if(row?.original) {row.enabled=false;row.hiddenOriginal=true;}
-      else {template.items=template.items.filter(item=>item.id!==selectedId);template.fields=template.fields.filter(item=>item.id!==selectedId);}
-      selectedId='';
+    if (action==='deleteRow' && window.confirm('ຢືນຢັນລຶບລາຍການນີ້?')) {
+      const next=deleteBox(template,selectedId);
+      pageNumber=next?.page || Math.min(pageNumber,template.pages.length);
+      selectedId=next?.id || '';
+      search='';
     }
+    if(action==='discard' && JSON.stringify(draft)!==JSON.stringify(templates) && !window.confirm('ຍົກເລີກທຸກການແກ້ໄຂທີ່ຍັງບໍ່ບັນທຶກ?')) return;
     if(action==='discard') {draft=clone(templates);activeId=draft[0].id;pageNumber=1;selectedId='';}
     if(action==='reset' && window.confirm('ຄືນຄ່າແບບຕົ້ນສະບັບທັງໝົດ?')) {draft=defaultInvestigationTemplates();activeId=draft[0].id;pageNumber=1;selectedId='';}
     if(action==='save') {try {saveInvestigationTemplates(draft);templates=clone(draft);onChange();window.alert('ບັນທຶກໃນ local ແລ້ວ');} catch(error){window.alert(error.message);} }
     if(action==='preview') {const popup=window.open('','_blank');if(popup){popup.document.write(buildInvestigationPreviewDocument({type:template.id==='lab'?'lab':'ultrasound',template}));popup.document.close();}}
     if(action==='export') {const url=URL.createObjectURL(new Blob([JSON.stringify(draft,null,2)],{type:'application/json'}));const link=document.createElement('a');link.href=url;link.download='investigation-templates.json';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
-    render();
+    render(['deleteRow','select','addItem','addField','page','template','discard','reset'].includes(action));
   };
-  window.renderInvestigationTemplateEditor = render;
+  window.renderInvestigationTemplateEditor = () => render(true);
   return { getTemplates:()=>clone(templates) };
 }
 
